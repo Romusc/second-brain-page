@@ -101,8 +101,8 @@ const V = {
     ${ps.length ? `<div class="pieces">${ps.map((p) => { const i = ref({ ...p, path: s.fichier }); return `<button data-a="piece" data-i="${i}"><b>${esc(p.title)}</b><small>${esc(p.by)}</small><span class="steps">${[1, 2, 3, 4].map((n) => `<i class="${n <= p.stage ? "y" : ""}"></i>`).join("")}</span><small>${STAGES[p.stage]}</small></button>`; }).join("")}</div>` : ""}${addForm("fpiece", "piece", "Ajouter un morceau", `data-p="${esc(s.fichier)}"`)}`;
   },
   habitudes(s) {
-    const t = now(), list = Array.from({ length: 14 }, (_, i) => addDays(t, i - 13)), hidden = conf().sections.filter((x) => x.type === "piano").map((x) => x.habitude);
-    const rows = [...auto(), ...habits().filter((h) => !hidden.includes(h.name))];
+    const t = now(), list = Array.from({ length: 14 }, (_, i) => addDays(t, i - 13));
+    const rows = [...auto(), ...habits()];
     return `<div class="top"><h2>${esc(s.titre)}</h2></div>${rows.map((h) => `<div class="hab"><div><b>${esc(h.name)}</b><small>${(() => { const n = list.filter((d) => h.days[d]).length, k = streak(h.days, t); return `${n} ${n > 1 ? "jours" : "jour"} sur 14${k > 1 ? `, ${k} d’affilée` : ""}${h.auto ? ", depuis Strava" : ""}`; })()}</small></div><div class="dots">${list.map((d) => { const v = h.days[d], lab = `${h.name}, ${fmt(d, { day: "numeric", month: "long" })} : ${v ? "fait" : "pas fait"}`; return h.auto ? `<span class="${v ? "y" : ""}" title="${esc(lab)}">${+d.slice(8)}</span>` : `<button class="${v ? "y" : ""}" data-a="pick" data-h="${esc(h.name)}" data-d="${d}" aria-label="${esc(lab)}">${+d.slice(8)}</button>`; }).join("")}</div></div>`).join("")}${addForm("fhab", "habit", "Ajouter un hobby à suivre")}`;
   },
   page(s) {
