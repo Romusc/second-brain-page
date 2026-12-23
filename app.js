@@ -11,7 +11,7 @@ const hm = (min) => `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).pa
 const name = (p) => p.split("/").pop().replace(/\.md$/, "").replace(/^[^\p{L}\d]+/u, "");
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const flat = (s) => s.normalize("NFD").replace(/[^\p{L}\d]/gu, "").toLowerCase();
-const ui = { tab: {}, week: null, ask: 0 };
+const ui = { tab: {}, ask: 0, cu: { m: "", s: "", f: "", o: "", p: 0, all: "" } };
 let R = []; // éléments affichés, retrouvés par leur numéro au clic
 const ref = (x) => R.push(x) - 1;
 
@@ -124,15 +124,40 @@ const V = {
     return `<div class="top"><h2>${esc(s.titre)}</h2></div>${dated.map((t) => `<div class="ech" data-a="edit" data-i="${ref(t)}" role="button" tabindex="0"><time>${+t.due.slice(8)}<span>${fmt(t.due, { month: "short" })}</span></time><div><b>${inline(t.text)}</b><small>${esc(name(t.path))}</small></div></div>`).join("") || "<p>Aucune échéance.</p>"}${rest.map((t) => row(t)).join("")}`;
   },
   culture(s) {
-    const y = now().slice(0, 4), all = S.files((p) => p.startsWith(s.dossier + "/") && p.split("/").length > 2).map((p) => { const f = frontmatter(S.text(p) || ""); f.path = p; return f; }).filter((f) => f.type && f.titre);
+    const all = S.files((p) => p.startsWith(s.dossier + "/") && p.split("/").length > 2).map(work).filter((f) => f.type && f.titre);
     if (!all.length) return `<div class="top"><h2>${esc(s.titre)}</h2></div><p>Chargement des fiches…</p>`;
-    const by = (k) => (a, b) => String(b[k] || "").localeCompare(String(a[k] || ""));
-    const g = [["En cours", all.filter((f) => f.statut === "en cours").sort((a, b) => !a.couverture - !b.couverture)], ["À découvrir", all.filter((f) => f.statut === "à découvrir").sort(by("ajoute_le"))], [`Terminés en ${y}`, all.filter((f) => f.statut === "terminé" && String(f.termine_le).startsWith(y)).sort(by("termine_le"))]], k = at("culture", 3);
-    const C = [["#ffd53d", "#2a1f00"], ["#ff5a2b", "#1c0a04"], ["#ffc3dc", "#3d0820"], ["#c5e3ff", "#06264a"], ["#16161c", "#fff"]];
-    return `<div class="top"><h2>${esc(s.titre)}</h2>${tabs("culture", g.map((x) => `${x[0]} (${x[1].length})`))}</div><div id="posters">${g[k][1].map((f, j) => `<button class="po" data-a="work" data-i="${ref(f)}"><span class="im" style="background:${C[j % 5][0]};color:${C[j % 5][1]}">${esc(f.titre)}${typeof f.couverture === "string" && /^https:/.test(f.couverture) ? `<img alt="" loading="lazy" src="${esc(f.couverture)}">` : ""}</span><b>${esc(f.titre)}</b><small>${esc(KIND[f.type] || cap(f.type))}${rated(f)}</small></button>`).join("")}</div>`;
+    const c = ui.cu, media = MEDIA.map(([n, ...t]) => ({ n, l: all.filter((f) => t.includes(f.type)) })).filter((m) => m.l.length);
+    const other = all.filter((f) => !MEDIA.some((x) => x.includes(f.type, 1)));
+    if (other.length) media.push({ n: "Autres", l: other });
+    const m = media.find((x) => x.n === c.m) || media[0], st = [["À découvrir", "à découvrir"], ["En cours", "en cours"], ["Terminés", "terminé"]].map(([n, v]) => ({ n, l: m.l.filter((f) => f.statut === v) })).filter((x) => x.l.length);
+    if (!st.length) st.push({ n: "Tout", l: m.l });
+    const cur = st.find((x) => x.n === c.s) || st[0], find = cur.n === "À découvrir";
+    // filtres : seulement ceux qui servent (ni vides, ni communs à toutes les fiches)
+    const count = {}; for (const f of cur.l) for (const g of [f.genres].flat()) if (g?.length) count[g] = (count[g] || 0) + 1;
+    const filters = [["Sur mes abonnements", (f) => f.sur_mes_abos?.length], ["Moins de 1 h 40", (f) => +f.duree > 0 && +f.duree <= 100], ["Recommandés", (f) => f.recommande_par?.length], ["Coups de cœur", (f) => !find && +f.ma_note >= 8], ...Object.entries(count).filter((x) => x[1] > 1).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([g]) => [g, (f) => [f.genres].flat().includes(g)])]
+      .map(([n, t]) => ({ n, l: cur.l.filter(t) })).filter((x) => x.l.length && x.l.length < cur.l.length);
+    const flt = filters.find((x) => x.n === c.f), by = (k) => (a, b) => String(b[k] || "").localeCompare(String(a[k] || "")), note = (k) => (a, b) => (+b[k] || 0) - (+a[k] || 0);
+    const list = [...(flt || cur).l].sort(find ? (c.o === "note" ? note("note_imdb") : (a, b) => String(a.priorite || "P9").localeCompare(String(b.priorite || "P9")) || by("ajoute_le")(a, b)) : c.o === "note" ? note("ma_note") : by("termine_le"));
+    const idea0 = find && list.length > 1;
+    const sortable = list.some((f) => +f[find ? "note_imdb" : "ma_note"]);
+    const btn = (k, v, n, on) => `<button data-a="cu" data-k="${k}" data-v="${esc(v)}" aria-pressed="${on}">${n}</button>`;
+    const few = idea0 ? 10 : 14, max = c.all ? list.length : few, seed = [...now()].reduce((a, x) => a * 31 + x.charCodeAt(), 7) >>> 0, idea = idea0 ? list[(seed + c.p) % list.length] : null;
+    return `<div class="top"><h2>${esc(s.titre)}</h2></div><div class="media" role="group" aria-label="Média">${media.map((x) => { const n = x.l.filter((f) => f.statut === "à découvrir").length; return btn("m", x.n, `${x.n}${n ? ` <small>${n}</small>` : ""}`, x === m); }).join("")}</div>
+    <div class="${idea ? "cu" : ""}">${idea ? `<div class="idea"><h3>L’idée du moment</h3>${poster(idea)}<div><b class="ti">${esc(idea.titre)}</b><p>${esc([one(idea.createurs), one(idea.annee), long(idea.duree)].filter(Boolean).join(", "))}</p>${idea.genres?.length ? `<p>${esc([idea.genres].flat().slice(0, 3).join(", "))}</p>` : ""}${+idea.note_imdb ? `<p>${esc(idea.note_imdb.replace(".", ","))}/10 sur IMDb</p>` : ""}${where(idea) ? `<p><strong>${esc(where(idea))}</strong></p>` : ""}${idea.recommande_par?.length ? `<p>Conseillé par ${esc([idea.recommande_par].flat().join(", "))}</p>` : ""}</div><div class="btns"><button class="cta" data-a="cu" data-k="p" data-v="${c.p + 1}">Une autre idée</button><button class="lk" data-a="work" data-i="${ref(idea)}">Voir la fiche</button></div></div>` : ""}
+    <div><div class="bar"><div class="tabs">${st.map((x) => btn("s", x.n, `${x.n} (${x.l.length})`, x === cur)).join("")}</div>${sortable ? `<div class="sort">${btn("o", "", find ? "Récents" : "Par date", c.o !== "note")}${btn("o", "note", "Mieux notés", c.o === "note")}</div>` : ""}</div>
+    ${filters.length ? `<div class="flt">${filters.map((x) => btn("f", x === flt ? "" : x.n, `${esc(x.n)} <small>${x.l.length}</small>`, x === flt)).join("")}</div>` : ""}
+    <div class="wall ${c.all ? "" : "few"}">${list.slice(0, max).map((f) => `<button class="po" data-a="work" data-i="${ref(f)}">${poster(f, find && [f.sur_mes_abos].flat()[0])}<b>${esc(f.titre)}</b><small>${esc(line(f, find))}</small></button>`).join("")}</div>${list.length > 9 ? `<button class="lk ${list.length > few ? "" : "narrow"}" data-a="cu" data-k="all" data-v="${c.all ? "" : 1}">${c.all ? "Réduire" : `Tout voir (${list.length})`}</button>` : ""}</div></div>`;
   },
 };
-const KIND = { serie: "Série", bd: "BD", jeu: "Jeu vidéo" }, rated = (f) => (f.ma_note?.length && f.statut !== "à découvrir" ? `, ${esc(String(f.ma_note).replace(".", ","))}/10` : "");
+const KIND = { serie: "Série", bd: "BD", jeu: "Jeu vidéo" };
+const MEDIA = [["Films", "film"], ["Séries", "serie"], ["Livres", "livre", "bd"], ["Podcasts", "podcast"], ["Jeux", "jeu"], ["Spectacles", "spectacle"], ["Concerts", "concert"], ["Expos", "exposition"]];
+const works = new Map(); // fiches déjà lues, relues seulement si leur texte change
+const work = (p) => { const t = S.text(p) || "", w = works.get(p); if (w?.t === t) return w.f; const f = { ...frontmatter(t), path: p }; works.set(p, { t, f }); return f; };
+const one = (x) => String([x].flat()[0] || ""), long = (m) => (+m ? (m < 60 ? `${+m} min` : hm(+m)) : "");
+const where = (f) => (f.sur_mes_abos?.length ? `Inclus : ${[f.sur_mes_abos].flat().join(", ")}` : f.streaming?.length ? `En streaming : ${[f.streaming].flat().slice(0, 2).join(", ")}` : +f.location_des ? `En location dès ${(+f.location_des).toFixed(2).replace(".", ",")} €` : "");
+const line = (f, find) => (find ? [long(f.duree), +f.note_imdb ? `IMDb ${String(f.note_imdb).replace(".", ",")}` : "", !+f.note_imdb ? one(f.createurs) : ""].filter(Boolean).slice(0, 2).join(", ") : [+f.ma_note ? `${String(f.ma_note).replace(".", ",")}/10` : "", /^\d{4}-\d\d-\d\d$/.test(f.termine_le) ? fmt(f.termine_le, { month: "short", year: "numeric" }) : ""].filter(Boolean).join(", ")) || one(f.createurs);
+const HUES = [["#ffd53d", "#2a1f00"], ["#ff5a2b", "#1c0a04"], ["#ffc3dc", "#3d0820"], ["#c5e3ff", "#06264a"], ["#16161c", "#fff"]];
+const poster = (f, tag) => { const h = HUES[[...f.titre].reduce((a, x) => a + x.charCodeAt(), 0) % 5]; return `<span class="im" style="background:${h[0]};color:${h[1]}">${esc(f.titre)}${typeof f.couverture === "string" && /^https:/.test(f.couverture) ? `<img alt="" loading="lazy" src="${esc(f.couverture)}">` : ""}${tag ? `<i>${esc(tag)}</i>` : ""}</span>`; };
 const HOUSE = `<svg class="house" viewBox="0 0 720 290" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="sk" x2="0" y2="1"><stop stop-color="#ffd9a0"/><stop offset="1" stop-color="#fff0d2"/></linearGradient><linearGradient id="wa" x2="1"><stop stop-color="#35b7c4"/><stop offset="1" stop-color="#8fe3e0"/></linearGradient></defs><path fill="url(#sk)" d="M0 0h720v290H0z"/><circle cx="596" cy="66" r="34" fill="#ff9d5c"/><path fill="#c3cfa5" d="M0 150C80 96 130 118 200 92s110 40 190 12 120-36 190 4 100 10 140-6v190H0z"/><path fill="#8fae7c" d="M0 186c90-46 150-8 240-34s150 30 250-2 150-10 230-26v170H0z"/><path fill="#4f8560" d="M0 220c120-40 200-14 330-22s230-36 390-14v110H0z"/><path fill="#2d6448" d="M0 246c160-30 330-14 470-20s170-8 250 2v70H0z"/><path fill="#e9d3a9" d="M392 152h176v84H392z"/><path fill="#cfb282" d="M520 152h48v84h-48z"/><path fill="#c4553a" d="M380 154l26-40h148l28 40z"/><path fill="#9c3f2b" d="M520 154l12-40h22l28 40z"/><path fill="#e9d3a9" d="M320 180h72v56h-72z"/><path fill="#c4553a" d="M310 182l16-26h66v26z"/><path fill="#cfb282" d="M430 90h20v28h-20z"/><path fill="#9c3f2b" d="M426 86h28v6h-28z"/><path d="M440 80c-10-14 12-20 2-36s12-18 8-30" stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round" opacity=".8"/><path fill="#3d6f7a" d="M410 170h16v22h-16zM446 170h16v22h-16zM482 170h16v22h-16zM410 206h16v18h-16zM340 198h14v18h-14z"/><path fill="#6b3a22" d="M450 236v-26a10 10 0 0120 0v26z"/><path fill="#1f5038" d="M604 236c-18-30-12-96 2-122 14 26 20 92 2 122zM640 240c-14-24-10-76 2-98 12 22 16 74 2 98z"/><path fill="#6b3a22" d="M262 200h8v42h-8z"/><circle cx="266" cy="180" r="32" fill="#2d6448"/><circle cx="256" cy="172" r="18" fill="#4f8560"/><path fill="#f3e6c8" d="M330 246h214l30 32H296z"/><path fill="url(#wa)" d="M342 251h190l20 21H318z"/><path fill="#17402f" d="M0 276c200-14 480 8 720-6v20H0z"/></svg>`;
 
 // ---------- habitudes
@@ -160,7 +185,7 @@ const stateText = () => ({ load: "Chargement…", ok: "À jour", save: "Enregist
 function render() {
   if (!S.cfg) return login();
   if (!S.loaded) { root.innerHTML = `<div class="load"><h1>Je récupère ta page</h1><progress max="1" value="${S.progress || 0}"></progress><p>${S.status === "err" || S.status === "off" ? `${esc(S.error)}. <button class="lk" data-a="sync">Réessayer</button> <button class="lk" data-a="logout">Changer de token</button>` : "Un peu plus long la première fois."}</p></div>`; return; }
-  const act = document.activeElement, keep = Object.fromEntries([...root.querySelectorAll("input[id]")].filter((x) => x.value).map((x) => [x.id, x.value])), fid = act?.id, sel = act?.selectionStart, px = $("#posters")?.scrollLeft, sx = $(".links")?.scrollLeft;
+  const act = document.activeElement, keep = Object.fromEntries([...root.querySelectorAll("input[id]")].filter((x) => x.value).map((x) => [x.id, x.value])), fid = act?.id, sel = act?.selectionStart, px = $(".media")?.scrollLeft, sx = $(".links")?.scrollLeft;
   const fk = act?.dataset?.a && root.contains(act) ? [act.dataset.a, act.getAttribute("aria-label") || act.textContent] : null;
   R = [];
   const c = conf(), secs = c.sections;
@@ -169,7 +194,7 @@ function render() {
   for (const [id, v] of Object.entries(keep)) { const x = document.getElementById(id); if (x) x.value = v; }
   if (fid && document.getElementById(fid)) { const x = document.getElementById(fid); x.focus({ preventScroll: true }); if (sel != null && x.setSelectionRange) x.setSelectionRange(sel, sel); }
   else if (fk) [...root.querySelectorAll(`[data-a="${fk[0]}"]`)].find((x) => (x.getAttribute("aria-label") || x.textContent) === fk[1])?.focus({ preventScroll: true });
-  if (px && $("#posters")) $("#posters").scrollLeft = px; if (sx) $(".links").scrollLeft = sx;
+  if (px && $(".media")) $(".media").scrollLeft = px; if (sx) $(".links").scrollLeft = sx;
 }
 let raf; const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(render); };
 
@@ -214,7 +239,12 @@ const A = {
   toggle: (d) => { const t = R[d.i], g = isList(t.path); S.edit(t.path, { op: "toggle", raw: t.raw, n: t.n, stamp: !g, today: now() }, `app: « ${t.text} » ${t.done ? "à refaire" : "fait"}`); },
   edit: (d) => editTask(R[d.i]), piece: (d) => editPiece(R[d.i]), work: (d) => showWork(R[d.i]), pick: (d) => editDay(d.h, d.d),
   day: (d) => { if (habits().find((h) => h.name === d.h)?.days[d.d]) return editDay(d.h, d.d); setDay(d.h, d.d, true); toast("Noté. Touche encore pour préciser la durée."); },
-  tab: (d) => { ui.tab[d.k] = +d.i; if (d.k === "culture") $("#posters").scrollLeft = 0; render(); },
+  tab: (d) => { ui.tab[d.k] = +d.i; render(); },
+  cu: (d) => { // changer de média ou d'état remet les filtres à zéro
+    const c = ui.cu; c[d.k] = d.k === "p" ? +d.v : d.v;
+    if (d.k === "m") c.s = c.o = ""; if (d.k === "m" || d.k === "s") c.f = ""; if ("msf".includes(d.k)) { c.p = 0; c.all = ""; }
+    render();
+  },
   ask: (d) => { ui.ask += +d.n; render(); },
   answer: (d) => reply(R[d.i], d.v),
   clear: (d) => S.edit(d.p, { op: "clear" }, "courses: retrait des articles cochés"),
