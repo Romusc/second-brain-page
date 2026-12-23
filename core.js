@@ -185,6 +185,7 @@ export function streak(days, today) {
   return n;
 }
 
+export const SCALES = "## Gammes et progressions";
 export const STAGES = ["Pas commencé", "Déchiffrage", "Mains ensemble", "Au tempo", "Su par cœur"];
 /** Morceaux : `- Titre — Compositeur · Étape`. */
 export function parsePieces(text) {
@@ -192,10 +193,22 @@ export function parsePieces(text) {
   if (!r) return [];
   return lines.slice(r[0], r[1]).flatMap((raw, k) => {
     const m = raw.match(/^- (.+?)(?: — (.+?))?(?: · (.+))?$/);
-    return m ? [{ raw, n: r[0] + k, title: m[1], by: m[2] || "", stage: Math.max(0, STAGES.indexOf((m[3] || "").trim())) }] : [];
+    const [stage, key = ""] = (m?.[3] || "").split(" · ").map((x) => x.trim());
+    return m ? [{ raw, n: r[0] + k, title: m[1], by: m[2] || "", stage: Math.max(0, STAGES.indexOf(stage)), key }] : [];
   });
 }
-export const pieceLine = (p) => `- ${clean(p.title)}${clean(p.by) ? ` — ${clean(p.by)}` : ""} · ${STAGES[p.stage]}`;
+export const pieceLine = (p) => `- ${clean(p.title)}${clean(p.by) ? ` — ${clean(p.by)}` : ""} · ${STAGES[p.stage]}${clean(p.key || "") ? ` · ${clean(p.key)}` : ""}`;
+
+/** Gammes : `- C major : C – G7 – F`, les accords sont facultatifs. */
+export function parseScales(text) {
+  const lines = text.split("\n"), r = section(lines, SCALES);
+  if (!r) return [];
+  return lines.slice(r[0], r[1]).flatMap((raw, k) => {
+    const m = raw.match(/^- ([^:]+?)\s*(?::\s*(.*))?$/);
+    return m ? [{ raw, n: r[0] + k, name: m[1], chords: (m[2] || "").trim() }] : [];
+  });
+}
+export const scaleLine = (s) => `- ${clean(s.name).replace(/\s*:\s*/g, " ")}${clean(s.chords) ? ` : ${clean(s.chords)}` : ""}`;
 
 /** Questions et suggestions : blocs `### titre` avec une ligne ❓ ou 💡 et une réponse 💬. */
 export function parseAsks(text) {

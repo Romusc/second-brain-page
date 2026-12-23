@@ -1,6 +1,6 @@
 // Interface. Aucune donnée personnelle ici : tout vient du repo privé, y compris les sections (_app/page.json).
 import { Store } from "./store.js";
-import { iso, addDays, diffDays, monday, parseTasks, editLine, clean, parseHabits, streak, parsePieces, pieceLine, parseAsks, sections, frontmatter, STAGES } from "./core.js";
+import { iso, addDays, diffDays, monday, parseTasks, editLine, clean, parseHabits, streak, parsePieces, pieceLine, parseScales, scaleLine, SCALES, parseAsks, sections, frontmatter, STAGES } from "./core.js";
 
 const S = new Store(), $ = (s, r = document) => r.querySelector(s), root = $("#root"), dlg = $("#dlg");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt()};`);
@@ -93,12 +93,13 @@ const V = {
   },
   piano(s) {
     const h = habits().find((x) => x.name === s.habitude), days = h?.days || {}, t = now(), list = Array.from({ length: 28 }, (_, i) => addDays(t, i - 27));
-    const played = list.filter((d) => days[d]), min = played.reduce((a, d) => a + (typeof days[d] === "number" ? days[d] : 0), 0), ps = parsePieces(S.text(s.fichier) || "");
+    const played = list.filter((d) => days[d]), min = played.reduce((a, d) => a + (typeof days[d] === "number" ? days[d] : 0), 0), ps = parsePieces(S.text(s.fichier) || "").sort((a, b) => (a.stage === 4) - (b.stage === 4)), sc = parseScales(S.text(s.fichier) || "");
     const plural = (n, a, b) => (n > 1 ? b : a);
     const stats = [[played.length, `${plural(played.length, "jour joué", "jours joués")} sur 28`], [streak(days, t), plural(streak(days, t), "jour d’affilée", "jours d’affilée")], ...(min ? [[hm(min), "au total"]] : []), [ps.filter((p) => p.stage === 4).length, plural(ps.filter((p) => p.stage === 4).length, "morceau su", "morceaux sus")]];
     return `<div class="top"><h2>${esc(s.titre)}</h2></div><div class="pg">${stats.map((x) => `<div><b>${x[0]}</b>${x[1]}</div>`).join("")}<button class="cta" data-a="day" data-h="${esc(s.habitude)}" data-d="${t}">${days[t] ? `Joué aujourd’hui${typeof days[t] === "number" ? `, ${days[t]} min` : ""}` : "J’ai joué aujourd’hui"}</button></div>
     <div id="keys">${list.map((d, i) => { const v = days[d], lab = `${fmt(d, { day: "numeric", month: "long" })} : ${v ? (v === true ? "joué" : `${v} min`) : "pas joué"}`; return `<button class="key ${[0, 1, 3, 4, 5].includes(i % 7) ? "bk" : ""} ${d === t ? "now" : ""}" data-a="pick" data-h="${esc(s.habitude)}" data-d="${d}" aria-label="${lab}" title="${lab}"><span class="f" style="height:${v ? (v === true ? 48 : 20 + (Math.min(v, 60) / 60) * 76) : 0}%"></span><span class="n">${+d.slice(8)}</span></button>`; }).join("")}</div>
-    ${ps.length ? `<div class="pieces">${ps.map((p) => { const i = ref({ ...p, path: s.fichier }); return `<button data-a="piece" data-i="${i}"><b>${esc(p.title)}</b><small>${esc(p.by)}</small><span class="steps">${[1, 2, 3, 4].map((n) => `<i class="${n <= p.stage ? "y" : ""}"></i>`).join("")}</span><small>${STAGES[p.stage]}</small></button>`; }).join("")}</div>` : ""}${addForm("fpiece", "piece", "Ajouter un morceau", `data-p="${esc(s.fichier)}"`)}`;
+    ${ps.length ? `<div class="pieces">${ps.map((p) => { const i = ref({ ...p, path: s.fichier }); return `<button data-a="piece" data-i="${i}"><b>${esc(p.title)}</b><small>${esc([p.by, p.key].filter(Boolean).join(", "))}</small><span class="steps">${[1, 2, 3, 4].map((n) => `<i class="${n <= p.stage ? "y" : ""}"></i>`).join("")}</span><small>${STAGES[p.stage]}</small></button>`; }).join("")}</div>` : ""}${addForm("fpiece", "piece", "Ajouter un morceau", `data-p="${esc(s.fichier)}"`)}
+    <h3 class="gh">Gammes et progressions</h3><div class="scales">${sc.map((x) => `<button data-a="scale" data-i="${ref({ ...x, path: s.fichier })}"><b>${esc(x.name)}</b>${x.chords ? `<span>${x.chords.split(/\s+[–-]\s+/).map((c) => `<i>${esc(c)}</i>`).join("")}</span>` : ""}</button>`).join("")}</div>${addForm("fscale", "scale", "Ajouter une gamme", `data-p="${esc(s.fichier)}"`)}`;
   },
   habitudes(s) {
     const t = now(), list = Array.from({ length: 14 }, (_, i) => addDays(t, i - 13));
@@ -218,11 +219,19 @@ function editDay(h, d) {
   dlg.done = () => { const r = dlg.returnValue; if (r === "no" || !r) return; const val = r === "y" ? true : r === "ok" ? Math.min(999, Math.round(+$("#dm").value)) || v || true : +r; if (val !== v) setDay(h, d, val); };
 }
 function editPiece(p) {
-  modal(`<h2>Morceau</h2><label>Titre<input id="pt" value="${esc(p.title)}"></label><label>Compositeur<input id="pb" value="${esc(p.by)}"></label><label>Étape<select id="ps">${STAGES.map((s, i) => `<option value="${i}" ${i === p.stage ? "selected" : ""}>${s}</option>`).join("")}</select></label><div class="btns"><button value="ok" class="cta">Enregistrer</button><button value="no">Annuler</button>${p.raw ? '<button value="del" class="late">Supprimer</button>' : ""}</div>`);
+  modal(`<h2>Morceau</h2><label>Titre<input id="pt" value="${esc(p.title)}"></label><label>Compositeur<input id="pb" value="${esc(p.by)}"></label><label>Étape<select id="ps">${STAGES.map((s, i) => `<option value="${i}" ${i === p.stage ? "selected" : ""}>${s}</option>`).join("")}</select></label><label>Tonalité<input id="pk" value="${esc(p.key || "")}" placeholder="C major"></label><div class="btns"><button value="ok" class="cta">Enregistrer</button><button value="no">Annuler</button>${p.raw ? '<button value="del" class="late">Supprimer</button>' : ""}</div>`);
   dlg.done = () => {
-    const q = { title: $("#pt").value, by: $("#pb").value, stage: +$("#ps").value }, line = pieceLine(q);
+    const q = { title: $("#pt").value, by: $("#pb").value, stage: +$("#ps").value, key: $("#pk").value }, line = pieceLine(q);
     if (dlg.returnValue === "del") S.edit(p.path, { op: "remove", raw: p.raw, n: p.n }, `piano: retrait de ${p.title}`);
     else if (dlg.returnValue === "ok" && clean(q.title) && line !== p.raw) S.edit(p.path, p.raw ? { op: "replace", raw: p.raw, n: p.n, with: line } : { op: "add", heading: "## Morceaux", lines: [line] }, `piano: ${clean(q.title)}`);
+  };
+}
+function editScale(p) {
+  modal(`<h2>Gamme</h2><label>Nom<input id="gn" value="${esc(p.name)}"></label><label>Progression<input id="gc" value="${esc(p.chords)}" placeholder="C – G7 – F"></label><div class="btns"><button value="ok" class="cta">Enregistrer</button><button value="no">Annuler</button>${p.raw ? '<button value="del" class="late">Supprimer</button>' : ""}</div>`);
+  dlg.done = () => {
+    const name = $("#gn").value, line = scaleLine({ name, chords: $("#gc").value });
+    if (dlg.returnValue === "del") S.edit(p.path, { op: "remove", raw: p.raw, n: p.n }, `piano: retrait de ${p.name}`);
+    else if (dlg.returnValue === "ok" && clean(name) && line !== p.raw) S.edit(p.path, p.raw ? { op: "replace", raw: p.raw, n: p.n, with: line } : { op: "add", heading: SCALES, lines: [line] }, `piano: ${clean(name)}`);
   };
 }
 function showWork(f) {
@@ -237,7 +246,7 @@ let tt; const toast = (m) => { const t = $("#toast"); t.textContent = m; t.class
 // ---------- actions
 const A = {
   toggle: (d) => { const t = R[d.i], g = isList(t.path); S.edit(t.path, { op: "toggle", raw: t.raw, n: t.n, stamp: !g, today: now() }, `app: « ${t.text} » ${t.done ? "à refaire" : "fait"}`); },
-  edit: (d) => editTask(R[d.i]), piece: (d) => editPiece(R[d.i]), work: (d) => showWork(R[d.i]), pick: (d) => editDay(d.h, d.d),
+  edit: (d) => editTask(R[d.i]), piece: (d) => editPiece(R[d.i]), scale: (d) => editScale(R[d.i]), work: (d) => showWork(R[d.i]), pick: (d) => editDay(d.h, d.d),
   day: (d) => { if (habits().find((h) => h.name === d.h)?.days[d.d]) return editDay(d.h, d.d); setDay(d.h, d.d, true); toast("Noté. Touche encore pour préciser la durée."); },
   tab: (d) => { ui.tab[d.k] = +d.i; render(); },
   cu: (d) => { // changer de média ou d'état remet les filtres à zéro
@@ -260,6 +269,7 @@ const FORM = {
   wish: (v, d) => S.edit(d.p, { op: "add", heading: `## ${d.s}`, lines: [`- [ ] ${cap(v)}`] }, `achats: ${v}`),
   habit: (v) => { v = cap(v.replace(/^#+\s*/, "")); if (habits().some((h) => flat(h.name) === flat(v))) return toast("Déjà suivi"); S.edit(HF(), { op: "add", heading: `## ${v}`, lines: [] }, `habitudes: suivi de ${v.toLowerCase()}`); },
   piece: (v, d) => editPiece({ title: v, by: "", stage: 1, path: d.p }),
+  scale: (v, d) => editScale({ name: v, chords: "", path: d.p }),
   answer: (v, d) => reply(R[d.i], v),
 };
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-a]"); if (b && !e.target.closest("a")) A[b.dataset.a](b.dataset); });
