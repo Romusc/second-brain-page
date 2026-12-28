@@ -65,19 +65,40 @@ const tabs = (key, names) => `<div class="tabs" role="group">${names.map((n, i) 
 const at = (key, max) => Math.min(ui.tab[key] || 0, Math.max(0, max - 1));
 const recent = (t) => !t.done || (t.doneOn && t.doneOn === now());
 
+const check = (t, i) => `<button class="ck" data-a="toggle" data-i="${i}" aria-pressed="${t.done}" aria-label="${t.done ? "Décocher" : "Cocher"} : ${esc(t.text)}"></button>`;
+// en haut de page, l'essentiel : sans parenthèses ni précision après un tiret (le texte complet reste dans la fenêtre de la tâche)
+const brief = (x) => x.replace(/\s+—\s.*$/, "").replace(/\s*\([^)]*\)/g, "").trim() || x;
+// catégories = sections de la page ; le reste va dans « Divers » (Main) ou sous le nom de son fichier
+const groups = () => {
+  const g = new Map(), secs = conf().sections, put = (k, name, color, to, t) => { if (!g.has(k)) g.set(k, { name, color, to, l: [] }); g.get(k).l.push(t); };
+  const own = (s, p) => (s.type === "page" ? [s.fichier, ...(s.aussi || [])].includes(p) : s.type === "echeances" && s.dossier && p.startsWith(s.dossier + "/"));
+  const all = allTasks().filter((t) => recent(t) && (!t.parent || t.due));
+  for (const s of secs) for (const t of s.type === "courses" ? tasksOf(s.fichier) : all.filter((t) => own(s, t.path))) put(s.titre, s.dossier ? name(s.dossier) : s.titre, s.couleur, flat(s.titre), t);
+  for (const t of all) if (!secs.some((s) => own(s, t.path))) put(t.path, t.path === F.main ? "Divers" : name(t.path), "gris", "", t);
+  return [...g.values()];
+};
+
 // ---------- sections
 const V = {
+  // tâches datées à gauche, les autres par catégorie à droite
   aujourdhui() {
-    const today = now(), open = allTasks().filter((t) => !t.parent && recent(t));
-    const rank = (t) => t.due || (t.high ? today : "9999");
-    const soon = open.filter((t) => t.high || (t.due && diffDays(t.due, today) <= 14) || (t.path === F.main && !t.due)).sort((a, b) => rank(a).localeCompare(rank(b)));
-    const main = S.text(F.main) || "", wk = sections(main).find((s) => s.title === "Cette semaine")?.body || "";
+    const today = now(), g = groups(), LIM = 8, all = at("dates", 2);
+    const dated = g.flatMap((c) => c.l.filter((t) => t.due).map((t) => ({ t, c }))).sort((a, b) => a.t.due.localeCompare(b.t.due) || b.t.high - a.t.high);
+    const day = ({ t, c }) => {
+      const i = ref(t), n = diffDays(t.due, today), soon = t.done ? "" : n < 0 ? "en retard" : n === 0 ? "aujourd’hui" : n === 1 ? "demain" : n < 7 ? `dans ${n} jours` : n > 330 ? t.due.slice(0, 4) : "";
+      return `<div class="ag ${t.done ? "done" : t.high || n < 7 ? "u" : ""}"><time datetime="${esc(t.due)}">${+t.due.slice(8)}<span>${fmt(t.due, { month: "short" })}</span></time><div class="tx" data-a="edit" data-i="${i}" role="button" tabindex="0"><b>${inline(brief(t.text))}</b><small><i class="dt l-${esc(c.color)}"></i>${esc([c.name, soon].filter(Boolean).join(", "))}</small></div>${check(t, i)}</div>`;
+    };
+    const cats = g.map((c) => ({ ...c, l: c.l.filter((t) => !t.due).sort((a, b) => a.done - b.done || b.high - a.high) })).filter((c) => c.l.length);
+    const task = (t) => { const i = ref(t); return `<div class="t ${t.done ? "done" : ""}">${check(t, i)}<div class="tx" data-a="edit" data-i="${i}" role="button" tabindex="0"><b>${inline(brief(t.text))}</b>${t.high && !t.done ? '<small class="late">Priorité</small>' : ""}</div></div>`; };
+    return `<div class="hd"><h1>${cap(fmt(today, { weekday: "long", day: "numeric", month: "long" }))}</h1>${habitsToday()}</div>
+    <div class="todo ${dated.length && cats.length ? "" : "solo"}">${dated.length ? `<div><h2 class="l-ink">Avec une date</h2>${dated.slice(0, all ? undefined : LIM).map(day).join("")}${dated.length > LIM ? `<button class="lk" data-a="tab" data-k="dates" data-i="${all ? 0 : 1}">${all ? "Réduire" : `Tout voir (${dated.length})`}</button>` : ""}</div>` : ""}
+    ${cats.length ? `<div class="cats">${cats.map((c) => { const max = c.to && c.l.length > LIM ? LIM - 1 : c.l.length; return `<div><h2 class="l-${esc(c.color)}">${esc(c.name)}</h2>${c.l.slice(0, max).map(task).join("")}${c.l.length > max ? `<a class="more" href="#s-${c.to}">Voir les ${c.l.length - max} autres</a>` : ""}</div>`; }).join("")}</div>` : ""}${dated.length || cats.length ? "" : "<p class='mut'>Rien à faire. Profite !</p>"}</div>`;
+  },
+  semaine() {
+    const wk = sections(S.text(F.main) || "").find((s) => s.title === "Cette semaine")?.body || "";
     const focus = wk.split("\n").filter((l) => /^\d+\. /.test(l)).map((l) => l.replace(/^\d+\. /, "").replace(/\s*→.*$/, "")), rev = (wk.match(/\d{4}-\d{2}-\d{2}/) || [])[0];
-    const k = at("jour", 3), inbox = (S.text(F.inbox) || "").split("\n").filter((l) => l.trim() && !/^[>#]/.test(l)).length + S.paths.filter((p) => p.startsWith("inbox/") && !p.endsWith(".gitkeep")).length;
-    const list = k === 0 ? soon.map((t) => row(t, true)).join("") || "<p class='mut'>Rien d’urgent. Profite !</p>"
-      : k === 1 ? (focus.length ? `<ol>${focus.map((f) => `<li>${inline(f)}</li>`).join("")}</ol>${rev ? `<p class="mut">Priorités écrites par Claude le ${fmt(rev, { day: "numeric", month: "long" })}.</p>` : ""}` : "<p class='mut'>Pas encore de priorités cette semaine.</p>")
-      : open.sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999")).map((t) => row(t, true)).join("");
-    return `<h1>${cap(fmt(today, { weekday: "long", day: "numeric", month: "long" }))}</h1>${habitsToday()}${tabs("jour", ["À faire", "Cette semaine", "Tout"])}<div class="scroller">${list}</div>${inbox ? `<p class="sorting">${inbox} ${inbox > 1 ? "notes" : "note"} en cours de tri par Claude</p>` : ""}${asks()}`;
+    const inbox = (S.text(F.inbox) || "").split("\n").filter((l) => l.trim() && !/^[>#]/.test(l)).length + S.paths.filter((p) => p.startsWith("inbox/") && !p.endsWith(".gitkeep")).length;
+    return `<h2>Cette semaine</h2><div class="scroller">${focus.length ? `<ol>${focus.map((f) => `<li>${inline(f)}</li>`).join("")}</ol>${rev ? `<p class="mut">Priorités écrites par Claude le ${fmt(rev, { day: "numeric", month: "long" })}.</p>` : ""}` : "<p class='mut'>Pas encore de priorités cette semaine.</p>"}</div>${inbox ? `<p class="sorting">${inbox} ${inbox > 1 ? "notes" : "note"} en cours de tri par Claude</p>` : ""}${asks()}`;
   },
   course(s) {
     const d = json(s.fichier);
@@ -201,7 +222,7 @@ function render() {
   R = [];
   const c = conf(), secs = c.sections;
   root.innerHTML = `<nav><div class="links">${secs.map((s) => `<a href="#s-${flat(s.titre)}">${esc(s.titre)}</a>`).join("")}</div><button id="state" class="${S.status}" data-a="settings">${esc(stateText())}</button><form id="cap" data-f="capture"><input id="capi" name="v" aria-label="Capture rapide" placeholder="Noter quelque chose…" autocomplete="off" enterkeyhint="send"><button aria-label="Ajouter">+</button></form></nav>
-  <main class="grid"><section id="jour" class="w5">${V.aujourdhui()}</section>${secs.map((s) => { let h; try { h = (V[s.type] || V.page)(s); } catch (e) { console.error(e); h = `<h2>${esc(s.titre)}</h2><p>Cette section n’a pas pu s’afficher.</p>`; } return `<section id="s-${flat(s.titre)}" class="c-${esc(s.couleur)} k-${esc(s.type)} w${+s.largeur || 6}">${h}</section>`; }).join("")}</main>`;
+  <main class="grid"><section id="jour" class="w12">${V.aujourdhui()}</section><section id="semaine" class="w5">${V.semaine()}</section>${secs.map((s) => { let h; try { h = (V[s.type] || V.page)(s); } catch (e) { console.error(e); h = `<h2>${esc(s.titre)}</h2><p>Cette section n’a pas pu s’afficher.</p>`; } return `<section id="s-${flat(s.titre)}" class="c-${esc(s.couleur)} k-${esc(s.type)} w${+s.largeur || 6}">${h}</section>`; }).join("")}</main>`;
   for (const [id, v] of Object.entries(keep)) { const x = document.getElementById(id); if (x) x.value = v; }
   if (fid && document.getElementById(fid)) { const x = document.getElementById(fid); x.focus({ preventScroll: true }); if (sel != null && x.setSelectionRange) x.setSelectionRange(sel, sel); }
   else if (fk) [...root.querySelectorAll(`[data-a="${fk[0]}"]`)].find((x) => (x.getAttribute("aria-label") || x.textContent) === fk[1])?.focus({ preventScroll: true });
