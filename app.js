@@ -144,11 +144,11 @@ const V = {
     const idea0 = find && list.length > 1;
     const sortable = list.some((f) => +f[find ? "note_imdb" : "ma_note"]);
     const btn = (k, v, n, on) => `<button data-a="cu" data-k="${k}" data-v="${esc(v)}" aria-pressed="${on}">${n}</button>`;
+    const pick = (k, label, opts, val) => `<select id="cu-${k}" data-c="${k}" aria-label="${label}" class="${val ? "on" : ""}">${opts.map(([v, n]) => `<option value="${esc(v)}" ${v === val ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
     const book = m.n === "Livres", few = book ? 12 : idea0 ? 10 : 14, max = c.all ? list.length : few, seed = [...now()].reduce((a, x) => a * 31 + x.charCodeAt(), 7) >>> 0, idea = idea0 ? list[(seed + c.p) % list.length] : null;
     return `<div class="top"><h2>${esc(s.titre)}</h2></div><div class="media" role="group" aria-label="Média">${media.map((x) => { const n = x.l.filter((f) => f.statut === "à découvrir").length; return btn("m", x.n, `${x.n}${n ? ` <small>${n}</small>` : ""}`, x === m); }).join("")}</div>
     <div class="${idea ? "cu" : ""}">${idea ? `<div class="idea"><h3>L’idée du moment</h3>${book && !cover(idea) ? "" : poster(idea)}<div${book && !cover(idea) ? ` class="solo"` : ""}><b class="ti">${esc(idea.titre)}</b><p>${esc([one(idea.createurs), one(idea.annee), long(idea.duree)].filter(Boolean).join(", "))}</p>${idea.genres?.length ? `<p>${esc([idea.genres].flat().slice(0, 3).join(", "))}</p>` : ""}${+idea.note_imdb ? `<p>${esc(idea.note_imdb.replace(".", ","))}/10 sur IMDb</p>` : ""}${where(idea) ? `<p><strong>${esc(where(idea))}</strong></p>` : ""}${idea.recommande_par?.length ? `<p>Conseillé par ${esc([idea.recommande_par].flat().join(", "))}</p>` : ""}</div><div class="btns"><button class="cta" data-a="cu" data-k="p" data-v="${c.p + 1}">Une autre idée</button><button class="lk" data-a="work" data-i="${ref(idea)}">Voir la fiche</button></div></div>` : ""}
-    <div><div class="bar"><div class="tabs">${st.map((x) => btn("s", x.n, `${x.n} (${x.l.length})`, x === cur)).join("")}</div>${sortable ? `<div class="sort">${btn("o", "", find ? "Récents" : "Par date", c.o !== "note")}${btn("o", "note", "Mieux notés", c.o === "note")}</div>` : ""}</div>
-    ${filters.length ? `<div class="flt">${filters.map((x) => btn("f", x === flt ? "" : x.n, `${esc(x.n)} <small>${x.l.length}</small>`, x === flt)).join("")}</div>` : ""}
+    <div><div class="bar"><div class="seg" role="group" aria-label="État">${st.map((x) => btn("s", x.n, `${x.n} <small>${x.l.length}</small>`, x === cur)).join("")}</div><div class="sels">${filters.length ? pick("f", "Filtrer", [["", book ? "Tous les livres" : "Tout"], ...filters.map((x) => [x.n, `${x.n} (${x.l.length})`])], flt?.n || "") : ""}${sortable ? pick("o", "Trier", [["", find ? "Récents" : "Par date"], ["note", "Mieux notés"]], c.o) : ""}</div></div>
     ${book ? notebook(list.slice(0, max), !find && c.o !== "note" && cur.n === "Terminés") : `<div class="wall ${c.all ? "" : "few"}">${list.slice(0, max).map((f) => `<button class="po" data-a="work" data-i="${ref(f)}">${poster(f, find && [f.sur_mes_abos].flat()[0])}<b>${esc(f.titre)}</b><small>${esc(line(f, find))}</small></button>`).join("")}</div>`}${list.length > (book ? few : 9) ? `<button class="lk ${list.length > few ? "" : "narrow"}" data-a="cu" data-k="all" data-v="${c.all ? "" : 1}">${c.all ? "Réduire" : `Tout voir (${list.length})`}</button>` : ""}</div></div>`;
   },
 };
@@ -283,6 +283,7 @@ const FORM = {
   answer: (v, d) => reply(R[d.i], v),
 };
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-a]"); if (b && !e.target.closest("a")) A[b.dataset.a](b.dataset); });
+document.addEventListener("change", (e) => { const k = e.target.dataset?.c; if (k) A.cu({ k, v: e.target.value }); });
 document.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.('[role="button"][data-a]')) { e.preventDefault(); A[e.target.dataset.a](e.target.dataset); } });
 document.addEventListener("submit", async (e) => {
   const f = e.target, k = f.dataset.f;
