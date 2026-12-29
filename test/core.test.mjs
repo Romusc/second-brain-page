@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { applyOp, parseTasks, nextDate, editLine, parseHabits, streak, parsePieces, pieceLine, parseScales, scaleLine, parseAsks, frontmatter, addDays, monday } from "../core.js";
+import { applyOp, parseTasks, nextDate, editLine, parseHabits, streak, parsePieces, pieceLine, parseScales, scaleLine, parseAsks, parseRace, frontmatter, addDays, monday } from "../core.js";
 const today = "2026-12-23", eq = assert.equal;
 const tog = (text, raw, stamp = true) => applyOp(text, { op: "toggle", raw, n: 0, today, stamp });
 
@@ -65,4 +65,9 @@ test("habitudes", () => {
 test("morceaux", () => { const l = "- Clair de lune — Debussy · Au tempo", [p] = parsePieces("## Morceaux\n\n" + l + "\n"); eq(p.stage, 3); eq(pieceLine(p), l); const k = "- Für Elise · Su par cœur · A minor", [q] = parsePieces("## Morceaux\n\n" + k + "\n"); eq(q.stage, 4); eq(q.key, "A minor"); eq(pieceLine(q), k); });
 test("gammes", () => { const t = "- C major : C – G7 – F", [a, b] = parseScales("## Gammes et progressions\n\n" + t + "\n- D minor\n"); eq(a.chords, "C – G7 – F"); eq(scaleLine(a), t); eq(b.name, "D minor"); eq(scaleLine(b), "- D minor"); });
 test("fiche", () => { const f = frontmatter('---\ntitre: "L\\"été"\nnote: 7\ncreateurs:\n  - "[[A B]]"\n---\n'); eq(f.titre, 'L"été'); eq(f.createurs[0], "A B"); });
+test("course préparée", () => {
+  const r = parseRace("- **Objectif** : finir (50 km)\n- **Échéance** : 2027-05-01\n\n## Astuces\n\n- Boire souvent\n- Marcher\n\n## Journal\n\n- 2026-12-23 : début\n");
+  eq(r.km, "50"); eq(r.date, "2027-05-01"); assert.deepEqual(r.tips, ["Boire souvent", "Marcher"]);
+  assert.deepEqual(parseRace(""), { date: "", km: "", tips: [] });
+});
 test("dates", () => { eq(addDays("2026-12-31", 1), "2027-01-01"); eq(monday("2026-12-27"), "2026-12-21"); });

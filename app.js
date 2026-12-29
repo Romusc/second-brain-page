@@ -1,6 +1,6 @@
 // Interface. Aucune donnée personnelle ici : tout vient du repo privé, y compris les sections (_app/page.json).
 import { Store } from "./store.js";
-import { iso, addDays, diffDays, monday, parseTasks, editLine, clean, parseHabits, streak, parsePieces, pieceLine, parseScales, scaleLine, SCALES, parseAsks, sections, frontmatter, STAGES } from "./core.js";
+import { iso, addDays, diffDays, monday, parseTasks, editLine, clean, parseHabits, streak, parsePieces, pieceLine, parseScales, scaleLine, SCALES, parseAsks, parseRace, sections, frontmatter, STAGES } from "./core.js";
 
 const S = new Store(), $ = (s, r = document) => r.querySelector(s), root = $("#root"), dlg = $("#dlg");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt()};`);
@@ -78,6 +78,13 @@ const groups = () => {
   return [...g.values()];
 };
 
+// course préparée (fiche projet) : compte à rebours, distance et astuces, sous les sorties
+const race = (p) => {
+  const t = p && S.text(p); if (!t) return "";
+  const r = parseRace(t), n = r.date ? diffDays(r.date, now()) : -1;
+  return `<div class="race"><div><h3>${esc(name(p))}</h3>${n > 0 ? `<div class="cd">${n}<span>${n > 1 ? "jours" : "jour"}</span></div>` : n === 0 ? '<div class="cd">Jour J</div>' : ""}<p>${esc([r.km && `${r.km} km`, r.date && fmt(r.date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })].filter(Boolean).join(", "))}</p></div>${r.tips.length ? `<div><h3>Mes astuces</h3><ul>${r.tips.map((x) => `<li>${inline(x)}</li>`).join("")}</ul></div>` : ""}</div>`;
+};
+
 // ---------- sections
 const V = {
   // tâches datées à gauche, les autres par catégorie à droite
@@ -110,7 +117,7 @@ const V = {
     const base = cur.length ? `Cette semaine : ${num(sum(cur))} km en ${cur.length} ${cur.length > 1 ? "sorties" : "sortie"}` : "Pas encore de sortie cette semaine";
     return `${line}<h2>${esc(s.titre)}</h2><div class="run"><div class="big">${num(last.km)}<span>km</span></div><p>${ago === 0 ? "Aujourd’hui" : ago === 1 ? "Hier" : cap(fmt(last.date, { weekday: "long", day: "numeric", month: "long" }))}, ${esc(last.allure)}<br>«&nbsp;${esc(last.nom)}&nbsp;»</p></div>
     <div class="weeks"><p id="info" data-base="${esc(base)}" aria-live="polite">${esc(base)}</p><div id="bars">${weeks.map((w, i) => `<div class="${i === 7 ? "now" : ""}"><strong>${Math.round(sum(w.r)) || ""}</strong>${w.r.map((r) => { const l = `${fmt(r.date)}, ${num(r.km)} km à ${r.allure} : ${r.nom}`; return `<button style="height:${(r.km / max) * 118}px" data-info="${esc(l)}" aria-label="${esc(l)}"></button>`; }).join("")}<span>${fmt(w.m, { day: "numeric", month: "numeric" })}</span></div>`).join("")}</div>
-    ${d.records?.length ? `<div class="rec">${d.records.map((r) => `<div><b>${esc(r.temps)}</b><span>${esc(r.nom)}, ${fmt(r.date, { month: "long" })}</span></div>`).join("")}</div>` : ""}<p class="ex">Données Strava du ${fmt(d.maj, { day: "numeric", month: "long" })}</p></div>`;
+    ${d.records?.length ? `<div class="rec">${d.records.map((r) => `<div><b>${esc(r.temps)}</b><span>${esc(r.nom)}, ${fmt(r.date, { month: "long" })}</span></div>`).join("")}</div>` : ""}<p class="ex">Données Strava du ${fmt(d.maj, { day: "numeric", month: "long" })}</p></div>${race(s.objectif)}`;
   },
   piano(s) {
     const h = habits().find((x) => x.name === s.habitude), days = h?.days || {}, t = now(), list = Array.from({ length: 28 }, (_, i) => addDays(t, i - 27));
@@ -131,7 +138,7 @@ const V = {
   },
   page(s) {
     const ts = [s.fichier, ...(s.aussi || [])].flatMap(tasksOf).filter(recent), first = s.fichier, info = s.infos === false ? [] : sections(S.text(first) || "").filter((x) => !/^(Todo|Tâches|Cette semaine)$/.test(x.title)).map((x) => ({ ...x, h: markdown(x.body) })).filter((x) => x.h);
-    const k = at(s.titre, info.length), pic = s.illustration === "maison" ? HOUSE : "";
+    const k = at(s.titre, info.length), pic = PICS[s.illustration] || "";
     return `${pic}<div class="${pic ? "pad" : ""}"><div class="top"><h2>${esc(s.titre)}</h2></div><div class="${info.length && s.largeur > 5 ? "cols" : ""}"><div>${ts.map((t) => row(t)).join("") || "<p class='mut'>Rien à faire ici.</p>"}${addForm("fp" + flat(s.titre), "task", "Ajouter une tâche", `data-p="${esc(first)}" data-g="${esc(s.tag || "")}"`)}</div>${info.length ? `<div class="info">${info.length > 1 ? tabs(s.titre, info.map((x) => x.title.replace(/^[^\p{L}\d]+/u, ""))) : `<h3>${esc(info[0].title)}</h3>`}${info[k].h}</div>` : ""}</div></div>`;
   },
   courses(s) {
@@ -191,6 +198,10 @@ const notebook = (l, years) => {
 };
 const poster = (f, tag) => { const h = HUES[[...f.titre].reduce((a, x) => a + x.charCodeAt(), 0) % 5]; return `<span class="im" style="background:${h[0]};color:${h[1]}">${esc(f.titre)}${cover(f) ? `<img alt="" loading="lazy" src="${esc(f.couverture)}">` : ""}${tag ? `<i>${esc(tag)}</i>` : ""}</span>`; };
 const HOUSE = `<svg class="house" viewBox="0 0 720 290" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="sk" x2="0" y2="1"><stop stop-color="#ffd9a0"/><stop offset="1" stop-color="#fff0d2"/></linearGradient><linearGradient id="wa" x2="1"><stop stop-color="#35b7c4"/><stop offset="1" stop-color="#8fe3e0"/></linearGradient></defs><path fill="url(#sk)" d="M0 0h720v290H0z"/><circle cx="596" cy="66" r="34" fill="#ff9d5c"/><path fill="#c3cfa5" d="M0 150C80 96 130 118 200 92s110 40 190 12 120-36 190 4 100 10 140-6v190H0z"/><path fill="#8fae7c" d="M0 186c90-46 150-8 240-34s150 30 250-2 150-10 230-26v170H0z"/><path fill="#4f8560" d="M0 220c120-40 200-14 330-22s230-36 390-14v110H0z"/><path fill="#2d6448" d="M0 246c160-30 330-14 470-20s170-8 250 2v70H0z"/><path fill="#e9d3a9" d="M392 152h176v84H392z"/><path fill="#cfb282" d="M520 152h48v84h-48z"/><path fill="#c4553a" d="M380 154l26-40h148l28 40z"/><path fill="#9c3f2b" d="M520 154l12-40h22l28 40z"/><path fill="#e9d3a9" d="M320 180h72v56h-72z"/><path fill="#c4553a" d="M310 182l16-26h66v26z"/><path fill="#cfb282" d="M430 90h20v28h-20z"/><path fill="#9c3f2b" d="M426 86h28v6h-28z"/><path d="M440 80c-10-14 12-20 2-36s12-18 8-30" stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round" opacity=".8"/><path fill="#3d6f7a" d="M410 170h16v22h-16zM446 170h16v22h-16zM482 170h16v22h-16zM410 206h16v18h-16zM340 198h14v18h-14z"/><path fill="#6b3a22" d="M450 236v-26a10 10 0 0120 0v26z"/><path fill="#1f5038" d="M604 236c-18-30-12-96 2-122 14 26 20 92 2 122zM640 240c-14-24-10-76 2-98 12 22 16 74 2 98z"/><path fill="#6b3a22" d="M262 200h8v42h-8z"/><circle cx="266" cy="180" r="32" fill="#2d6448"/><circle cx="256" cy="172" r="18" fill="#4f8560"/><path fill="#f3e6c8" d="M330 246h214l30 32H296z"/><path fill="url(#wa)" d="M342 251h190l20 21H318z"/><path fill="#17402f" d="M0 276c200-14 480 8 720-6v20H0z"/></svg>`;
+
+const flatHouse = (x, wall, shade, roof) => `<g transform="translate(${x} 110.4) scale(.6)"><path fill="${wall}" d="M4 92h232v184H4z"/><path fill="${shade}" d="M196 92h40v184h-40z"/><path fill="${roof}" d="M0 92l22-50h196l22 50z"/><path fill="#b5563a" d="M50 20h26v24H50zM160 24h20v20h-20z"/><path fill="${wall}" d="M44 56h26v36H44zM107 56h26v36h-26zM170 56h26v36h-26z"/><path fill="#2f6f8f" d="M49 62h16v30H49zM112 62h16v30h-16zM175 62h16v30h-16z"/><path fill="${shade}" d="M0 90h240v7H0zM4 158h232v5H4zM4 222h232v5H4z"/>${[108, 172].map((y) => [40, 103, 166].map((w) => `<path fill="#2f6f8f" d="M${w} ${y}h32v44h-32z"/><path stroke="#34434f" stroke-width="3" fill="none" d="M${w - 5} ${y + 30}h42v18h-42zM${w + 6} ${y + 30}v18M${w + 16} ${y + 30}v18M${w + 26} ${y + 30}v18"/>`).join("")).join("")}<path fill="#ffd98a" d="M103 172h32v28h-32z"/><path fill="#b5563a" d="M20 236h70v10H20zM150 236h70v10h-70z"/><path fill="#2f6f8f" d="M26 246h58v30H26zM156 246h58v30h-58z"/><path fill="#6b3a22" d="M102 276v-30a18 18 0 0136 0v30z"/></g>`;
+const FLATS = `<svg class="house" viewBox="0 0 720 290" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><path fill="#ffe9a3" d="M0 0h720v290H0z"/><circle cx="548" cy="62" r="28" fill="#ff7a45"/><path fill="#f6cf62" d="M0 290V204h60v-22h70v36h60v-30h470v-20h60v122z"/>${flatHouse(205, "#f4e6cb", "#dcc79f", "#46586b")}${flatHouse(349, "#f7d9c4", "#e0b69a", "#5b4a5e")}${flatHouse(493, "#f4e6cb", "#dcc79f", "#46586b")}<path fill="#6b3a22" d="M173 226h6v52h-6zM663 226h6v52h-6z"/><circle cx="176" cy="212" r="22" fill="#4f8560"/><circle cx="666" cy="212" r="22" fill="#4f8560"/><path fill="#ffd53d" d="M0 276h720v14H0z"/></svg>`;
+const PICS = { maison: HOUSE, immeuble: FLATS };
 
 // ---------- habitudes
 const HF = () => conf().habitudes || "🎯 Habitudes.md";

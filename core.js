@@ -224,6 +224,16 @@ export function sections(text) {
   return text.split(/^## /m).slice(1).map((b) => { const i = (b + "\n").indexOf("\n"); return { title: b.slice(0, i).trim(), body: b.slice(i + 1).trim() }; });
 }
 
+/** Course préparée, lue dans une fiche projet : `- **Objectif** : … (80 km)`, `- **Échéance** : date`, section `## Astuces`. */
+export function parseRace(text) {
+  const field = (k) => (text.match(new RegExp(`^- \\*\\*${k}\\*\\* : *(.*)$`, "mu")) || [])[1] || "";
+  return {
+    date: (field("Échéance").match(/\d{4}-\d{2}-\d{2}/) || [])[0] || "",
+    km: (field("Objectif").match(/(\d+(?:[.,]\d+)?) ?km/) || [])[1] || "",
+    tips: (sections(text).find((s) => s.title === "Astuces")?.body || "").split("\n").filter((l) => /^\s*- /.test(l)).map((l) => l.replace(/^\s*- /, "").trim()).filter(Boolean),
+  };
+}
+
 /** Propriétés simples d'une fiche (valeurs et listes). */
 export function frontmatter(text) {
   const m = text.match(/^---\n([\s\S]*?)\n---/), o = {};
