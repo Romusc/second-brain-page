@@ -208,7 +208,7 @@ const PICS = { maison: HOUSE, immeuble: FLATS };
 // ---------- habitudes
 const HF = () => conf().habitudes || "🎯 Habitudes.md";
 const habits = () => parseHabits(S.text(HF()) || "");
-const auto = () => conf().sections.filter((s) => s.type === "course").flatMap((s) => { const d = json(s.fichier); return d?.sorties ? [{ name: s.titre, auto: true, days: Object.fromEntries(d.sorties.map((r) => [r.date, true])) }] : []; });
+const auto = () => conf().sections.filter((s) => s.type === "course").flatMap((s) => { const d = json(s.fichier); const days = (l) => Object.fromEntries(l.map((r) => [r.date, 1])); return [["sorties", s.titre], ["renfo", "Renfo"]].filter(([k]) => d?.[k]).map(([k, n]) => ({ name: n, auto: true, days: days(d[k]) })); });
 const habitsToday = () => {
   const t = now(), l = [...habits(), ...auto().filter((h) => h.days[t])];
   return l.length ? `<div class="chips"><span>Fait aujourd’hui</span>${l.map((h) => (h.auto ? `<b class="chip y">${esc(h.name)}</b>` : `<button class="chip ${h.days[t] ? "y" : ""}" data-a="day" data-h="${esc(h.name)}" data-d="${t}" aria-pressed="${!!h.days[t]}">${esc(h.name)}${typeof h.days[t] === "number" ? `, ${h.days[t]} min` : ""}</button>`)).join("")}</div>` : "";
