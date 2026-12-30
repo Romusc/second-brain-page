@@ -71,7 +71,7 @@ const brief = (x) => x.replace(/\s+—\s.*$/, "").replace(/\s*\([^)]*\)/g, "").t
 // catégories = sections de la page ; le reste va dans « Divers » (Main) ou sous le nom de son fichier
 const groups = () => {
   const g = new Map(), secs = conf().sections, put = (k, name, color, to, t) => { if (!g.has(k)) g.set(k, { name, color, to, l: [] }); g.get(k).l.push(t); };
-  const own = (s, p) => (s.type === "page" ? [s.fichier, ...(s.aussi || [])].includes(p) : s.type === "echeances" && s.dossier && p.startsWith(s.dossier + "/"));
+  const own = (s, p) => (s.type === "page" ? [s.fichier, ...(s.aussi || [])].includes(p) : s.type === "course" ? p === s.objectif : s.type === "echeances" && s.dossier && p.startsWith(s.dossier + "/"));
   const all = allTasks().filter((t) => recent(t) && (!t.parent || t.due));
   for (const s of secs) for (const t of s.type === "courses" ? tasksOf(s.fichier) : all.filter((t) => own(s, t.path))) put(s.titre, s.dossier ? name(s.dossier) : s.titre, s.couleur, flat(s.titre), t);
   for (const t of all) if (!secs.some((s) => own(s, t.path))) put(t.path, t.path === F.main ? "Divers" : name(t.path), "gris", "", t);
@@ -84,6 +84,9 @@ const race = (p) => {
   const r = parseRace(t), n = r.date ? diffDays(r.date, now()) : -1;
   return `<div class="race"><div><h3>${esc(name(p))}</h3>${n > 0 ? `<div class="cd">${n}<span>${n > 1 ? "jours" : "jour"}</span></div>` : n === 0 ? '<div class="cd">Jour J</div>' : ""}<p>${esc([r.km && `${r.km} km`, r.date && fmt(r.date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })].filter(Boolean).join(", "))}</p></div>${r.tips.length ? `<div><h3>Mes astuces</h3><ul>${r.tips.map((x) => `<li>${inline(x)}</li>`).join("")}</ul></div>` : ""}${r.training.map((b) => `<div class="train"><h3>${inline(b.title)}</h3>${b.note ? `<p>${inline(b.note)}</p>` : ""}${b.items.length ? `<ul>${b.items.map((x) => `<li><span>${inline(x.name)}${x.more ? `<small>${inline(x.more)}</small>` : ""}</span>${x.dose ? `<b>${inline(x.dose)}</b>` : ""}</li>`).join("")}</ul>` : ""}</div>`).join("")}</div>`;
 };
+
+// tâches de la fiche projet de la course
+const raceTodo = (s) => (s.objectif && S.text(s.objectif) ? `<div class="rtodo"><h3>À faire</h3>${tasksOf(s.objectif).filter(recent).map((t) => row(t)).join("")}${addForm("fcourse", "task", "Ajouter une tâche", `data-p="${esc(s.objectif)}" data-g="${esc(s.tag || "")}"`)}</div>` : "");
 
 // ---------- sections
 const V = {
@@ -117,7 +120,7 @@ const V = {
     const base = cur.length ? `Cette semaine : ${num(sum(cur))} km en ${cur.length} ${cur.length > 1 ? "sorties" : "sortie"}` : "Pas encore de sortie cette semaine";
     return `${line}<h2>${esc(s.titre)}</h2><div class="run"><div class="big">${num(last.km)}<span>km</span></div><p>${ago === 0 ? "Aujourd’hui" : ago === 1 ? "Hier" : cap(fmt(last.date, { weekday: "long", day: "numeric", month: "long" }))}, ${esc(last.allure)}<br>«&nbsp;${esc(last.nom)}&nbsp;»</p></div>
     <div class="weeks"><p id="info" data-base="${esc(base)}" aria-live="polite">${esc(base)}</p><div id="bars">${weeks.map((w, i) => `<div class="${i === 7 ? "now" : ""}"><strong>${Math.round(sum(w.r)) || ""}</strong>${w.r.map((r) => { const l = `${fmt(r.date)}, ${num(r.km)} km à ${r.allure} : ${r.nom}`; return `<button style="height:${(r.km / max) * 118}px" data-info="${esc(l)}" aria-label="${esc(l)}"></button>`; }).join("")}<span>${fmt(w.m, { day: "numeric", month: "numeric" })}</span></div>`).join("")}</div>
-    ${d.records?.length ? `<div class="rec">${d.records.map((r) => `<div><b>${esc(r.temps)}</b><span>${esc(r.nom)}, ${fmt(r.date, { month: "long" })}</span></div>`).join("")}</div>` : ""}<p class="ex">Données Strava du ${fmt(d.maj, { day: "numeric", month: "long" })}</p></div>${race(s.objectif)}`;
+    ${d.records?.length ? `<div class="rec">${d.records.map((r) => `<div><b>${esc(r.temps)}</b><span>${esc(r.nom)}, ${fmt(r.date, { month: "long" })}</span></div>`).join("")}</div>` : ""}<p class="ex">Données Strava du ${fmt(d.maj, { day: "numeric", month: "long" })}</p></div>${raceTodo(s)}${race(s.objectif)}`;
   },
   piano(s) {
     const h = habits().find((x) => x.name === s.habitude), days = h?.days || {}, t = now(), list = Array.from({ length: 28 }, (_, i) => addDays(t, i - 27));
