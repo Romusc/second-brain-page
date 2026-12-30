@@ -104,11 +104,10 @@ const V = {
     <div class="todo ${dated.length && cats.length ? "" : "solo"}">${dated.length ? `<div><h2 class="l-ink">Avec une date</h2>${dated.slice(0, all ? undefined : LIM).map(day).join("")}${dated.length > LIM ? `<button class="lk" data-a="tab" data-k="dates" data-i="${all ? 0 : 1}">${all ? "Réduire" : `Tout voir (${dated.length})`}</button>` : ""}</div>` : ""}
     ${cats.length ? `<div class="cats">${cats.map((c) => { const max = c.to && c.l.length > LIM ? LIM - 1 : c.l.length; return `<div><h2 class="l-${esc(c.color)}">${esc(c.name)}</h2>${c.l.slice(0, max).map(task).join("")}${c.l.length > max ? `<a class="more" href="#s-${c.to}">Voir les ${c.l.length - max} autres</a>` : ""}</div>`; }).join("")}</div>` : ""}${dated.length || cats.length ? "" : "<p class='mut'>Rien à faire. Profite !</p>"}</div>`;
   },
-  semaine() {
-    const wk = sections(S.text(F.main) || "").find((s) => s.title === "Cette semaine")?.body || "";
-    const focus = wk.split("\n").filter((l) => /^\d+\. /.test(l)).map((l) => l.replace(/^\d+\. /, "").replace(/\s*→.*$/, "")), rev = (wk.match(/\d{4}-\d{2}-\d{2}/) || [])[0];
+  // notes en cours de tri et questions de Claude ; rien à dire, rien à afficher
+  messages() {
     const inbox = (S.text(F.inbox) || "").split("\n").filter((l) => l.trim() && !/^[>#]/.test(l)).length + S.paths.filter((p) => p.startsWith("inbox/") && !p.endsWith(".gitkeep")).length;
-    return `<h2>Cette semaine</h2><div class="scroller">${focus.length ? `<ol>${focus.map((f) => `<li>${inline(f)}</li>`).join("")}</ol>${rev ? `<p class="mut">Priorités écrites par Claude le ${fmt(rev, { day: "numeric", month: "long" })}.</p>` : ""}` : "<p class='mut'>Pas encore de priorités cette semaine.</p>"}</div>${inbox ? `<p class="sorting">${inbox} ${inbox > 1 ? "notes" : "note"} en cours de tri par Claude</p>` : ""}${asks()}`;
+    return `${inbox ? `<p class="sorting">${inbox} ${inbox > 1 ? "notes" : "note"} en cours de tri par Claude</p>` : ""}${asks()}`;
   },
   course(s) {
     const d = json(s.fichier);
@@ -118,9 +117,9 @@ const V = {
     const sum = (r) => r.reduce((a, x) => a + x.km, 0), max = Math.max(1, ...weeks.map((w) => sum(w.r))), cur = weeks.at(-1).r, ago = diffDays(now(), last.date);
     const line = d.trace ? `<svg id="trace" viewBox="${esc(d.trace.boite)}" role="img" aria-label="Tracé de la dernière sortie"><path d="${esc(d.trace.chemin)}" stroke="#d93a10" stroke-width="34"/><path d="${esc(d.trace.chemin)}" stroke="#fff" stroke-width="13"/></svg>` : "";
     const base = cur.length ? `Cette semaine : ${num(sum(cur))} km en ${cur.length} ${cur.length > 1 ? "sorties" : "sortie"}` : "Pas encore de sortie cette semaine";
-    return `${line}<h2>${esc(s.titre)}</h2><div class="run"><div class="big">${num(last.km)}<span>km</span></div><p>${ago === 0 ? "Aujourd’hui" : ago === 1 ? "Hier" : cap(fmt(last.date, { weekday: "long", day: "numeric", month: "long" }))}, ${esc(last.allure)}<br>«&nbsp;${esc(last.nom)}&nbsp;»</p></div>
+    return `<div class="cg"><div class="last">${line}<h2>${esc(s.titre)}</h2><div class="run"><div class="big">${num(last.km)}<span>km</span></div><p>${ago === 0 ? "Aujourd’hui" : ago === 1 ? "Hier" : cap(fmt(last.date, { weekday: "long", day: "numeric", month: "long" }))}, ${esc(last.allure)}<br>«&nbsp;${esc(last.nom)}&nbsp;»</p></div></div>
     <div class="weeks"><p id="info" data-base="${esc(base)}" aria-live="polite">${esc(base)}</p><div id="bars">${weeks.map((w, i) => `<div class="${i === 7 ? "now" : ""}"><strong>${Math.round(sum(w.r)) || ""}</strong>${w.r.map((r) => { const l = `${fmt(r.date)}, ${num(r.km)} km à ${r.allure} : ${r.nom}`; return `<button style="height:${(r.km / max) * 118}px" data-info="${esc(l)}" aria-label="${esc(l)}"></button>`; }).join("")}<span>${fmt(w.m, { day: "numeric", month: "numeric" })}</span></div>`).join("")}</div>
-    ${d.records?.length ? `<div class="rec">${d.records.map((r) => `<div><b>${esc(r.temps)}</b><span>${esc(r.nom)}, ${fmt(r.date, { month: "long" })}</span></div>`).join("")}</div>` : ""}<p class="ex">Données Strava du ${fmt(d.maj, { day: "numeric", month: "long" })}</p></div>${raceTodo(s)}${race(s.objectif)}`;
+    ${d.records?.length ? `<div class="rec">${d.records.map((r) => `<div><b>${esc(r.temps)}</b><span>${esc(r.nom)}, ${fmt(r.date, { month: "long" })}</span></div>`).join("")}</div>` : ""}<p class="ex">Données Strava du ${fmt(d.maj, { day: "numeric", month: "long" })}</p></div>${raceTodo(s)}</div>${race(s.objectif)}`;
   },
   piano(s) {
     const h = habits().find((x) => x.name === s.habitude), days = h?.days || {}, t = now(), list = Array.from({ length: 28 }, (_, i) => addDays(t, i - 27));
@@ -234,9 +233,9 @@ function render() {
   const act = document.activeElement, keep = Object.fromEntries([...root.querySelectorAll("input[id]")].filter((x) => x.value).map((x) => [x.id, x.value])), fid = act?.id, sel = act?.selectionStart, px = $(".media")?.scrollLeft, sx = $(".links")?.scrollLeft;
   const fk = act?.dataset?.a && root.contains(act) ? [act.dataset.a, act.getAttribute("aria-label") || act.textContent] : null;
   R = [];
-  const c = conf(), secs = c.sections;
+  const c = conf(), secs = c.sections, msg = V.messages();
   root.innerHTML = `<nav><div class="links">${secs.map((s) => `<a href="#s-${flat(s.titre)}">${esc(s.titre)}</a>`).join("")}</div><button id="state" class="${S.status}" data-a="settings">${esc(stateText())}</button><form id="cap" data-f="capture"><input id="capi" name="v" aria-label="Capture rapide" placeholder="Noter quelque chose…" autocomplete="off" enterkeyhint="send"><button aria-label="Ajouter">+</button></form></nav>
-  <main class="grid"><section id="jour" class="w12">${V.aujourdhui()}</section><section id="semaine" class="w5">${V.semaine()}</section>${secs.map((s) => { let h; try { h = (V[s.type] || V.page)(s); } catch (e) { console.error(e); h = `<h2>${esc(s.titre)}</h2><p>Cette section n’a pas pu s’afficher.</p>`; } return `<section id="s-${flat(s.titre)}" class="c-${esc(s.couleur)} k-${esc(s.type)} w${+s.largeur || 6}">${h}</section>`; }).join("")}</main>`;
+  <main class="grid"><section id="jour" class="w12">${V.aujourdhui()}</section>${msg ? `<section id="messages" class="w12">${msg}</section>` : ""}${secs.map((s) => { let h; try { h = (V[s.type] || V.page)(s); } catch (e) { console.error(e); h = `<h2>${esc(s.titre)}</h2><p>Cette section n’a pas pu s’afficher.</p>`; } return `<section id="s-${flat(s.titre)}" class="c-${esc(s.couleur)} k-${esc(s.type)} w${+s.largeur || 6}">${h}</section>`; }).join("")}</main>`;
   for (const [id, v] of Object.entries(keep)) { const x = document.getElementById(id); if (x) x.value = v; }
   if (fid && document.getElementById(fid)) { const x = document.getElementById(fid); x.focus({ preventScroll: true }); if (sel != null && x.setSelectionRange) x.setSelectionRange(sel, sel); }
   else if (fk) [...root.querySelectorAll(`[data-a="${fk[0]}"]`)].find((x) => (x.getAttribute("aria-label") || x.textContent) === fk[1])?.focus({ preventScroll: true });
