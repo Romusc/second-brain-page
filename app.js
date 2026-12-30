@@ -78,11 +78,11 @@ const groups = () => {
   return [...g.values()];
 };
 
-// course préparée (fiche projet) : compte à rebours, distance et astuces, sous les sorties
+// course préparée (fiche projet) : compte à rebours, distance, astuces et entraînement, sous les sorties
 const race = (p) => {
   const t = p && S.text(p); if (!t) return "";
   const r = parseRace(t), n = r.date ? diffDays(r.date, now()) : -1;
-  return `<div class="race"><div><h3>${esc(name(p))}</h3>${n > 0 ? `<div class="cd">${n}<span>${n > 1 ? "jours" : "jour"}</span></div>` : n === 0 ? '<div class="cd">Jour J</div>' : ""}<p>${esc([r.km && `${r.km} km`, r.date && fmt(r.date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })].filter(Boolean).join(", "))}</p></div>${r.tips.length ? `<div><h3>Mes astuces</h3><ul>${r.tips.map((x) => `<li>${inline(x)}</li>`).join("")}</ul></div>` : ""}</div>`;
+  return `<div class="race"><div><h3>${esc(name(p))}</h3>${n > 0 ? `<div class="cd">${n}<span>${n > 1 ? "jours" : "jour"}</span></div>` : n === 0 ? '<div class="cd">Jour J</div>' : ""}<p>${esc([r.km && `${r.km} km`, r.date && fmt(r.date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })].filter(Boolean).join(", "))}</p></div>${r.tips.length ? `<div><h3>Mes astuces</h3><ul>${r.tips.map((x) => `<li>${inline(x)}</li>`).join("")}</ul></div>` : ""}${r.training.map((b) => `<div class="train"><h3>${inline(b.title)}</h3>${b.note ? `<p>${inline(b.note)}</p>` : ""}${b.items.length ? `<ul>${b.items.map((x) => `<li><span>${inline(x.name)}${x.more ? `<small>${inline(x.more)}</small>` : ""}</span>${x.dose ? `<b>${inline(x.dose)}</b>` : ""}</li>`).join("")}</ul>` : ""}</div>`).join("")}</div>`;
 };
 
 // ---------- sections

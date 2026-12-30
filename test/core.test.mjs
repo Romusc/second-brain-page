@@ -68,6 +68,10 @@ test("fiche", () => { const f = frontmatter('---\ntitre: "L\\"été"\nnote: 7\nc
 test("course préparée", () => {
   const r = parseRace("- **Objectif** : finir (50 km)\n- **Échéance** : 2027-05-01\n\n## Astuces\n\n- Boire souvent\n- Marcher\n\n## Journal\n\n- 2026-12-23 : début\n");
   eq(r.km, "50"); eq(r.date, "2027-05-01"); assert.deepEqual(r.tips, ["Boire souvent", "Marcher"]);
-  assert.deepEqual(parseRace(""), { date: "", km: "", tips: [] });
+  assert.deepEqual(parseRace(""), { date: "", km: "", tips: [], training: [] });
+  const [a, b] = parseRace("## Entraînement\n\n### Force, 1 fois par semaine\n\nDix minutes.\n\n- Gainage : 2 × 20 s — dos droit\n- Sauts\n\n### Repos\n\nLe lundi.\n\n## Astuces\n\n- Boire\n").training;
+  eq(a.title, "Force, 1 fois par semaine"); eq(a.note, "Dix minutes.");
+  assert.deepEqual(a.items, [{ name: "Gainage", dose: "2 × 20 s", more: "dos droit" }, { name: "Sauts", dose: "", more: "" }]);
+  eq(b.note, "Le lundi."); eq(b.items.length, 0);
 });
 test("dates", () => { eq(addDays("2026-12-31", 1), "2027-01-01"); eq(monday("2026-12-27"), "2026-12-21"); });

@@ -224,13 +224,22 @@ export function sections(text) {
   return text.split(/^## /m).slice(1).map((b) => { const i = (b + "\n").indexOf("\n"); return { title: b.slice(0, i).trim(), body: b.slice(i + 1).trim() }; });
 }
 
-/** Course préparée, lue dans une fiche projet : `- **Objectif** : … (80 km)`, `- **Échéance** : date`, section `## Astuces`. */
+/** Course préparée, lue dans une fiche projet : `- **Objectif** : … (80 km)`, `- **Échéance** : date`, section `## Astuces`.
+ *  Entraînement : `## Entraînement`, un bloc `### titre` par sujet, texte libre puis lignes `- Exercice : dose — précision` (dose et précision facultatives). */
 export function parseRace(text) {
+  const body = (k) => sections(text).find((s) => s.title === k)?.body || "";
   const field = (k) => (text.match(new RegExp(`^- \\*\\*${k}\\*\\* : *(.*)$`, "mu")) || [])[1] || "";
   return {
     date: (field("Échéance").match(/\d{4}-\d{2}-\d{2}/) || [])[0] || "",
     km: (field("Objectif").match(/(\d+(?:[.,]\d+)?) ?km/) || [])[1] || "",
-    tips: (sections(text).find((s) => s.title === "Astuces")?.body || "").split("\n").filter((l) => /^\s*- /.test(l)).map((l) => l.replace(/^\s*- /, "").trim()).filter(Boolean),
+    tips: body("Astuces").split("\n").filter((l) => /^\s*- /.test(l)).map((l) => l.replace(/^\s*- /, "").trim()).filter(Boolean),
+    training: body("Entraînement").split(/^### /m).slice(1).map((b) => {
+      const [title, ...l] = b.split("\n").map((x) => x.trim()), items = l.filter((x) => x.startsWith("- "));
+      return {
+        title, note: l.filter((x) => x && !x.startsWith("- ")).join(" "),
+        items: items.map((x) => { const m = x.slice(2).match(/^(.+?)(?: : (.+?))?(?: — (.+))?$/); return { name: m?.[1] || "", dose: m?.[2] || "", more: m?.[3] || "" }; }).filter((x) => x.name),
+      };
+    }),
   };
 }
 
