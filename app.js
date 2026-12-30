@@ -1,6 +1,6 @@
 // Interface. Aucune donnée personnelle ici : tout vient du repo privé, y compris les sections (_app/page.json).
 import { Store } from "./store.js";
-import { iso, addDays, diffDays, monday, parseTasks, editLine, clean, parseHabits, streak, parsePieces, pieceLine, parseScales, scaleLine, SCALES, parseAsks, parseRace, sections, frontmatter, STAGES } from "./core.js";
+import { iso, addDays, diffDays, monday, parseTasks, editLine, clean, parseHabits, streak, weekGoal, ranges, parsePieces, pieceLine, parseScales, scaleLine, SCALES, parseAsks, parseRace, sections, frontmatter, STAGES } from "./core.js";
 
 const S = new Store(), $ = (s, r = document) => r.querySelector(s), root = $("#root"), dlg = $("#dlg");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt()};`);
@@ -114,7 +114,8 @@ const V = {
     const weeks = Array.from({ length: 8 }, (_, i) => { const m = addDays(w0, 7 * (i - 7)); return { m, r: runs.filter((r) => monday(r.date) === m) }; });
     const sum = (r) => r.reduce((a, x) => a + x.km, 0), max = Math.max(1, ...weeks.map((w) => sum(w.r))), cur = weeks.at(-1).r, ago = diffDays(now(), last.date);
     const line = d.trace ? `<svg id="trace" viewBox="${esc(d.trace.boite)}" role="img" aria-label="Tracé de la dernière sortie"><path d="${esc(d.trace.chemin)}" stroke="#d93a10" stroke-width="34"/><path d="${esc(d.trace.chemin)}" stroke="#fff" stroke-width="13"/></svg>` : "";
-    const base = cur.length ? `Cette semaine : ${num(sum(cur))} km en ${cur.length} ${cur.length > 1 ? "sorties" : "sortie"}` : "Pas encore de sortie cette semaine";
+    const goal = week({ name: s.titre, days: {} })?.goal;
+    const base = cur.length ? `Cette semaine : ${num(sum(cur))} km en ${cur.length} ${cur.length > 1 ? "sorties" : "sortie"}${goal ? ` sur ${goal}` : ""}` : `Pas encore de sortie cette semaine${goal ? `, objectif ${goal}` : ""}`;
     return `${line}<h2>${esc(s.titre)}</h2><div class="run"><div class="big">${num(last.km)}<span>km</span></div><p>${ago === 0 ? "Aujourd’hui" : ago === 1 ? "Hier" : cap(fmt(last.date, { weekday: "long", day: "numeric", month: "long" }))}, ${esc(last.allure)}<br>«&nbsp;${esc(last.nom)}&nbsp;»</p></div>
     <div class="weeks"><p id="info" data-base="${esc(base)}" aria-live="polite">${esc(base)}</p><div id="bars">${weeks.map((w, i) => `<div class="${i === 7 ? "now" : ""}"><strong>${Math.round(sum(w.r)) || ""}</strong>${w.r.map((r) => { const l = `${fmt(r.date)}, ${num(r.km)} km à ${r.allure} : ${r.nom}`; return `<button style="height:${(r.km / max) * 118}px" data-info="${esc(l)}" aria-label="${esc(l)}"></button>`; }).join("")}<span>${fmt(w.m, { day: "numeric", month: "numeric" })}</span></div>`).join("")}</div>
     ${d.records?.length ? `<div class="rec">${d.records.map((r) => `<div><b>${esc(r.temps)}</b><span>${esc(r.nom)}, ${fmt(r.date, { month: "long" })}</span></div>`).join("")}</div>` : ""}<p class="ex">Données Strava du ${fmt(d.maj, { day: "numeric", month: "long" })}</p></div>${race(s.objectif)}`;
@@ -124,7 +125,8 @@ const V = {
     const played = list.filter((d) => days[d]), min = played.reduce((a, d) => a + (typeof days[d] === "number" ? days[d] : 0), 0), ps = parsePieces(S.text(s.fichier) || "").sort((a, b) => (a.stage === 4) - (b.stage === 4)), sc = parseScales(S.text(s.fichier) || "");
     const inKey = (p, x) => p.key && flat(p.key) === flat(x.name), solo = ps.filter((p) => p.stage < 4 || !sc.some((x) => inKey(p, x))), pr = (p) => ref({ ...p, path: s.fichier });
     const plural = (n, a, b) => (n > 1 ? b : a);
-    const stats = [[played.length, `${plural(played.length, "jour joué", "jours joués")} sur 28`], [streak(days, t), plural(streak(days, t), "jour d’affilée", "jours d’affilée")], ...(min ? [[hm(min), "au total"]] : []), [ps.filter((p) => p.stage === 4).length, plural(ps.filter((p) => p.stage === 4).length, "morceau su", "morceaux sus")]];
+    const w = week({ name: s.habitude, days });
+    const stats = [...(w?.goal ? [[`${w.n}/${w.goal}`, "cette semaine"]] : []), [played.length, `${plural(played.length, "jour joué", "jours joués")} sur 28`], [streak(days, t), plural(streak(days, t), "jour d’affilée", "jours d’affilée")], ...(min ? [[hm(min), "au total"]] : []), [ps.filter((p) => p.stage === 4).length, plural(ps.filter((p) => p.stage === 4).length, "morceau su", "morceaux sus")]];
     return `<div class="top"><h2>${esc(s.titre)}</h2></div><div class="pg">${stats.map((x) => `<div><b>${x[0]}</b>${x[1]}</div>`).join("")}<button class="cta" data-a="day" data-h="${esc(s.habitude)}" data-d="${t}">${days[t] ? `Joué aujourd’hui${typeof days[t] === "number" ? `, ${days[t]} min` : ""}` : "J’ai joué aujourd’hui"}</button></div>
     <div id="keys">${list.map((d, i) => { const v = days[d], lab = `${fmt(d, { day: "numeric", month: "long" })} : ${v ? (v === true ? "joué" : `${v} min`) : "pas joué"}`; return `<button class="key ${[0, 1, 3, 4, 5].includes(i % 7) ? "bk" : ""} ${d === t ? "now" : ""}" data-a="pick" data-h="${esc(s.habitude)}" data-d="${d}" aria-label="${lab}" title="${lab}"><span class="f" style="height:${v ? (v === true ? 48 : 20 + (Math.min(v, 60) / 60) * 76) : 0}%"></span><span class="n">${+d.slice(8)}</span></button>`; }).join("")}</div>
     ${solo.length ? `<div class="pieces">${solo.map((p) => `<button data-a="piece" data-i="${pr(p)}"><b>${esc(p.title)}</b><small>${esc([p.by, p.key].filter(Boolean).join(", "))}</small><span class="steps">${[1, 2, 3, 4].map((n) => `<i class="${n <= p.stage ? "y" : ""}"></i>`).join("")}</span><small>${STAGES[p.stage]}</small></button>`).join("")}</div>` : ""}
@@ -133,8 +135,8 @@ const V = {
   },
   habitudes(s) {
     const t = now(), list = Array.from({ length: 14 }, (_, i) => addDays(t, i - 13));
-    const rows = [...auto(), ...habits()];
-    return `<div class="top"><h2>${esc(s.titre)}</h2></div>${rows.map((h) => `<div class="hab"><div><b>${esc(h.name)}</b><small>${(() => { const n = list.filter((d) => h.days[d]).length, k = streak(h.days, t); return `${n} ${n > 1 ? "jours" : "jour"} sur 14${k > 1 ? `, ${k} d’affilée` : ""}${h.auto ? ", depuis Strava" : ""}`; })()}</small></div><div class="dots">${list.map((d) => { const v = h.days[d], lab = `${h.name}, ${fmt(d, { day: "numeric", month: "long" })} : ${v ? "fait" : "pas fait"}`; return h.auto ? `<span class="${v ? "y" : ""}" title="${esc(lab)}">${+d.slice(8)}</span>` : `<button class="${v ? "y" : ""}" data-a="pick" data-h="${esc(h.name)}" data-d="${d}" aria-label="${esc(lab)}">${+d.slice(8)}</button>`; }).join("")}</div></div>`).join("")}${addForm("fhab", "habit", "Ajouter un hobby à suivre")}`;
+    const rows = [...auto(), ...habits()], ab = s.absence?.titre, next = ab && ranges(away()).find((r) => r.to >= t);
+    return `<div class="top"><h2>${esc(s.titre)}</h2>${ab ? `<button class="chip" data-a="away">${esc(ab)}${next ? ` ${period(next)}` : " ?"}</button>` : ""}</div>${rows.map((h) => `<div class="hab"><div><b>${esc(h.name)}</b><small>${(() => { const n = list.filter((d) => h.days[d]).length, k = streak(h.days, t), w = week(h); return `${w ? goalText(w) : `${n} ${n > 1 ? "jours" : "jour"} sur 14`}${k > 1 ? `, ${k} d’affilée` : ""}${h.auto ? ", depuis Strava" : ""}`; })()}</small>${(() => { const w = week(h); return w?.goal ? `<span class="goal" aria-hidden="true">${Array.from({ length: w.goal }, (_, i) => `<i class="${i < w.n ? "y" : ""}"></i>`).join("")}</span>` : ""; })()}</div><div class="dots">${list.map((d) => { const v = h.days[d], off = !v && awayFor(h.name)[d], lab = `${h.name}, ${fmt(d, { day: "numeric", month: "long" })} : ${v ? "fait" : off ? "absent" : "pas fait"}`; return h.auto ? `<span class="${v ? "y" : ""}" title="${esc(lab)}">${+d.slice(8)}</span>` : `<button class="${v ? "y" : off ? "off" : ""}" data-a="pick" data-h="${esc(h.name)}" data-d="${d}" aria-label="${esc(lab)}">${+d.slice(8)}</button>`; }).join("")}</div></div>`).join("")}${addForm("fhab", "habit", "Ajouter un hobby à suivre")}`;
   },
   page(s) {
     const ts = [s.fichier, ...(s.aussi || [])].flatMap(tasksOf).filter(recent), first = s.fichier, info = s.infos === false ? [] : sections(S.text(first) || "").filter((x) => !/^(Todo|Tâches|Cette semaine)$/.test(x.title)).map((x) => ({ ...x, h: markdown(x.body) })).filter((x) => x.h);
@@ -205,8 +207,20 @@ const PICS = { maison: HOUSE, immeuble: FLATS };
 
 // ---------- habitudes
 const HF = () => conf().habitudes || "🎯 Habitudes.md";
-const habits = () => parseHabits(S.text(HF()) || "");
-const auto = () => conf().sections.filter((s) => s.type === "course").flatMap((s) => { const d = json(s.fichier); return d?.sorties ? [{ name: s.titre, auto: true, days: Object.fromEntries(d.sorties.map((r) => [r.date, true])) }] : []; });
+// objectifs par semaine et absences : réglés dans la section « habitudes » de _app/page.json, jours d'absence notés comme un hobby
+const hset = () => conf().sections.find((s) => s.type === "habitudes") || {};
+const every = () => parseHabits(S.text(HF()) || "");
+const habits = () => every().filter((h) => h.name !== hset().absence?.titre);
+const away = () => every().find((h) => h.name === hset().absence?.titre)?.days || {};
+const awayFor = (n) => (hset().absence?.hobbies?.includes(n) ? away() : {});
+const week = (h) => { // null sans objectif
+  const g = hset().objectifs?.[h.name]; if (!g) return null;
+  const m = monday(now()), n = Array.from({ length: 7 }, (_, i) => h.days[addDays(m, i)]).reduce((a, v) => a + (h.auto ? v || 0 : v ? 1 : 0), 0);
+  return { n, goal: weekGoal(g, awayFor(h.name), m) };
+};
+const period = (r) => (r.from === r.to ? `le ${fmt(r.from)}` : `du ${fmt(r.from)} au ${fmt(r.to)}`);
+const goalText = (w) => (!w.goal ? "En pause cette semaine" : `${w.n} sur ${w.goal} cette semaine${w.n >= w.goal ? ", objectif atteint" : ""}`);
+const auto = () => conf().sections.filter((s) => s.type === "course").flatMap((s) => { const d = json(s.fichier); return d?.sorties ? [{ name: s.titre, auto: true, days: d.sorties.reduce((o, r) => ({ ...o, [r.date]: (o[r.date] || 0) + 1 }), {}) }] : []; });
 const habitsToday = () => {
   const t = now(), l = [...habits(), ...auto().filter((h) => h.days[t])];
   return l.length ? `<div class="chips"><span>Fait aujourd’hui</span>${l.map((h) => (h.auto ? `<b class="chip y">${esc(h.name)}</b>` : `<button class="chip ${h.days[t] ? "y" : ""}" data-a="day" data-h="${esc(h.name)}" data-d="${t}" aria-pressed="${!!h.days[t]}">${esc(h.name)}${typeof h.days[t] === "number" ? `, ${h.days[t]} min` : ""}</button>`)).join("")}</div>` : "";
@@ -260,6 +274,17 @@ function editDay(h, d) {
   modal(`<h2>${esc(h)}</h2><p>${cap(fmt(d, { weekday: "long", day: "numeric", month: "long" }))}</p><button value="ok" hidden></button><div class="pick">${[["1", "Fait"], ["15", "15 min"], ["30", "30 min"], ["45", "45 min"], ["60", "1 h"]].map(([k, l]) => `<button value="${k === "1" ? "y" : k}" aria-pressed="${k === "1" ? v === true : v === +k}">${l}</button>`).join("")}</div><label>Autre durée, en minutes<input id="dm" type="number" inputmode="numeric" min="1" max="999" value="${typeof v === "number" ? v : ""}"></label><div class="btns"><button value="ok" class="cta">Enregistrer</button><button value="no">Annuler</button>${v ? '<button value="0" class="late">Effacer ce jour</button>' : ""}</div>`);
   dlg.done = () => { const r = dlg.returnValue; if (r === "no" || !r) return; const val = r === "y" ? true : r === "ok" ? Math.min(999, Math.round(+$("#dm").value)) || v || true : +r; if (val !== v) setDay(h, d, val); };
 }
+function editAway() {
+  const { titre, hobbies = [] } = hset().absence, t = now(), l = ranges(away()).filter((r) => r.to >= t), H = `## ${titre}`;
+  modal(`<h2>${esc(titre)}</h2><p class="mut">Objectif réduit ces jours-là : ${esc(hobbies.join(", "))}.</p><button value="ok" hidden></button>${l.map((r, i) => `<div class="btns"><span>${cap(period(r))}</span><button value="x${i}" class="late" aria-label="Retirer ${period(r)}">Retirer</button></div>`).join("")}<label>Du<input id="af" type="date" value="${t}"></label><label>Au (inclus)<input id="at" type="date" value="${addDays(monday(t), 6)}"></label><div class="btns"><button value="ok" class="cta">Ajouter</button><button value="no">Fermer</button></div>`);
+  dlg.done = () => {
+    const r = dlg.returnValue, from = $("#af").value, to = $("#at").value;
+    if (/^x\d+$/.test(r)) { const x = l[+r.slice(1)]; S.edit(HF(), { op: "days", heading: H, ...x, val: 0 }, `habitudes: retrait, ${titre.toLowerCase()} ${period(x)}`); return toast("Retiré"); }
+    if (r !== "ok") return;
+    if (!from || !to || to < from || diffDays(to, from) > 365) return toast("Vérifie les dates.");
+    S.edit(HF(), { op: "days", heading: H, from, to, val: true }, `habitudes: ${titre.toLowerCase()} ${period({ from, to })}`); toast("Noté, objectif ajusté");
+  };
+}
 function editPiece(p) {
   modal(`<h2>Morceau</h2><label>Titre<input id="pt" value="${esc(p.title)}"></label><label>Compositeur<input id="pb" value="${esc(p.by)}"></label><label>Étape<select id="ps">${STAGES.map((s, i) => `<option value="${i}" ${i === p.stage ? "selected" : ""}>${s}</option>`).join("")}</select></label><label>Tonalité<input id="pk" value="${esc(p.key || "")}" placeholder="C major" list="pks"></label><datalist id="pks">${parseScales(S.text(p.path) || "").map((x) => `<option value="${esc(x.name)}">`).join("")}</datalist><div class="btns"><button value="ok" class="cta">Enregistrer</button><button value="no">Annuler</button>${p.raw ? '<button value="del" class="late">Supprimer</button>' : ""}</div>`);
   dlg.done = () => {
@@ -288,7 +313,7 @@ let tt; const toast = (m) => { const t = $("#toast"); t.textContent = m; t.class
 // ---------- actions
 const A = {
   toggle: (d) => { const t = R[d.i], g = isList(t.path); S.edit(t.path, { op: "toggle", raw: t.raw, n: t.n, stamp: !g, today: now() }, `app: « ${t.text} » ${t.done ? "à refaire" : "fait"}`); },
-  edit: (d) => editTask(R[d.i]), piece: (d) => editPiece(R[d.i]), scale: (d) => editScale(R[d.i]), work: (d) => showWork(R[d.i]), pick: (d) => editDay(d.h, d.d),
+  edit: (d) => editTask(R[d.i]), piece: (d) => editPiece(R[d.i]), scale: (d) => editScale(R[d.i]), work: (d) => showWork(R[d.i]), pick: (d) => editDay(d.h, d.d), away: () => editAway(),
   day: (d) => { if (habits().find((h) => h.name === d.h)?.days[d.d]) return editDay(d.h, d.d); setDay(d.h, d.d, true); toast("Noté. Touche encore pour préciser la durée."); },
   tab: (d) => { ui.tab[d.k] = +d.i; render(); },
   cu: (d) => { // changer de média ou d'état remet les filtres à zéro
@@ -309,7 +334,7 @@ const FORM = {
   task: (v, d) => S.edit(d.p, { op: "add", heading: "## Todo", lines: [`- [ ] ${v}${d.g ? ` ${d.g}` : ""}`] }, `app: ajout de « ${v} »`),
   item: (v, d) => { const old = tasksOf(d.p).find((t) => flat(t.text) === flat(v)); if (old && !old.done) return toast("Déjà dans la liste"); if (old) return S.edit(d.p, { op: "toggle", raw: old.raw, n: old.n, today: now() }, `courses: ${v}`); S.edit(d.p, { op: "list", line: `- [ ] ${cap(v)}`, gap: true }, `courses: ${v}`); },
   wish: (v, d) => S.edit(d.p, { op: "add", heading: `## ${d.s}`, lines: [`- [ ] ${cap(v)}`] }, `achats: ${v}`),
-  habit: (v) => { v = cap(v.replace(/^#+\s*/, "")); if (habits().some((h) => flat(h.name) === flat(v))) return toast("Déjà suivi"); S.edit(HF(), { op: "add", heading: `## ${v}`, lines: [] }, `habitudes: suivi de ${v.toLowerCase()}`); },
+  habit: (v) => { v = cap(v.replace(/^#+\s*/, "")); if (every().some((h) => flat(h.name) === flat(v))) return toast("Déjà suivi"); S.edit(HF(), { op: "add", heading: `## ${v}`, lines: [] }, `habitudes: suivi de ${v.toLowerCase()}`); },
   piece: (v, d) => editPiece({ title: v, by: "", stage: 1, path: d.p }),
   scale: (v, d) => editScale({ name: v, chords: "", path: d.p }),
   answer: (v, d) => reply(R[d.i], v),

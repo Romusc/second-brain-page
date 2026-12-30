@@ -162,6 +162,11 @@ export function applyOp(text, op) {
       }
       return end();
     }
+    case "days": { // une période entière, bornes comprises
+      let out = text;
+      for (let d = op.from, n = 0; d <= op.to && n < 366; d = addDays(d, 1), n++) out = applyOp(out, { op: "day", heading: op.heading, date: d, val: op.val });
+      return out;
+    }
   }
   throw new Error("Modification inconnue : " + op.op);
 }
@@ -176,6 +181,17 @@ export function parseHabits(text) {
     if ((m = l.match(/^## (.*)/))) out.push((cur = { name: m[1].trim(), days: {} }));
     else if (cur && (m = l.match(DAYLINE))) cur.days[m[1]] = m[2] ? +m[2] : true;
   }
+  return out;
+}
+/** Objectif d'une semaine (lundi donné), réduit au prorata des jours d'absence. 0 = semaine sans objectif. */
+export function weekGoal(goal, away, mon) {
+  const here = Array.from({ length: 7 }, (_, i) => addDays(mon, i)).filter((d) => !away[d]).length;
+  return here === 7 ? goal : Math.min(here, Math.round((goal * here) / 7));
+}
+/** Jours regroupés en périodes continues, de la plus ancienne à la plus récente. */
+export function ranges(days) {
+  const out = [];
+  for (const d of Object.keys(days).sort()) { const l = out.at(-1); if (l && addDays(l.to, 1) === d) l.to = d; else out.push({ from: d, to: d }); }
   return out;
 }
 /** Jours d'affilée ; aujourd'hui peut encore être vide sans casser la série. */

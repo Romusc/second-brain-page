@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { applyOp, parseTasks, nextDate, editLine, parseHabits, streak, parsePieces, pieceLine, parseScales, scaleLine, parseAsks, parseRace, frontmatter, addDays, monday } from "../core.js";
+import { applyOp, parseTasks, nextDate, editLine, parseHabits, streak, weekGoal, ranges, parsePieces, pieceLine, parseScales, scaleLine, parseAsks, parseRace, frontmatter, addDays, monday } from "../core.js";
 const today = "2026-12-23", eq = assert.equal;
 const tog = (text, raw, stamp = true) => applyOp(text, { op: "toggle", raw, n: 0, today, stamp });
 
@@ -61,6 +61,16 @@ test("habitudes", () => {
   eq(h[0].days["2026-12-22"], 45); eq(h[1].days[today], 10); eq(streak(h[0].days, today), 4);
   t = d(t, "2026-12-23", 0); eq(streak(parseHabits(t)[0].days, today), 3);
   eq(d("## Piano\n\n## B\n", today, true), "## Piano\n\n- 2026-12-23\n\n## B\n");
+});
+test("objectif de la semaine et absences", () => {
+  const H = "## Absent", t = applyOp("## Piano\n", { op: "days", heading: H, from: "2026-12-31", to: "2027-01-03", val: true });
+  eq(t, "## Piano\n\n## Absent\n\n- 2027-01-03\n- 2027-01-02\n- 2027-01-01\n- 2026-12-31\n");
+  const a = parseHabits(t)[1].days;
+  assert.deepEqual(ranges(a), [{ from: "2026-12-31", to: "2027-01-03" }]);
+  eq(weekGoal(6, a, "2026-12-28"), 3); eq(weekGoal(6, a, "2027-01-04"), 6); eq(weekGoal(6, {}, "2026-12-28"), 6);
+  eq(weekGoal(6, Object.fromEntries(Array.from({ length: 7 }, (_, i) => [addDays("2027-01-04", i), true])), "2027-01-04"), 0);
+  const u = applyOp(t, { op: "days", heading: H, from: "2027-01-01", to: "2027-01-02", val: 0 });
+  eq(ranges(parseHabits(u)[1].days).length, 2);
 });
 test("morceaux", () => { const l = "- Clair de lune — Debussy · Au tempo", [p] = parsePieces("## Morceaux\n\n" + l + "\n"); eq(p.stage, 3); eq(pieceLine(p), l); const k = "- Für Elise · Su par cœur · A minor", [q] = parsePieces("## Morceaux\n\n" + k + "\n"); eq(q.stage, 4); eq(q.key, "A minor"); eq(pieceLine(q), k); });
 test("gammes", () => { const t = "- C major : C – G7 – F", [a, b] = parseScales("## Gammes et progressions\n\n" + t + "\n- D minor\n"); eq(a.chords, "C – G7 – F"); eq(scaleLine(a), t); eq(b.name, "D minor"); eq(scaleLine(b), "- D minor"); });
