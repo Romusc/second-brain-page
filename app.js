@@ -207,7 +207,10 @@ const PICS = { maison: HOUSE, immeuble: FLATS };
 
 // ---------- habitudes
 const HF = () => conf().habitudes || "🎯 Habitudes.md";
-const habits = () => parseHabits(S.text(HF()) || "");
+// les jours d'absence sont notés comme un hobby (titre réglé dans la section « habitudes » de _app/page.json), mais n'en sont pas un
+const hset = () => conf().sections.find((s) => s.type === "habitudes") || {};
+const every = () => parseHabits(S.text(HF()) || "");
+const habits = () => every().filter((h) => h.name !== hset().absence?.titre);
 const auto = () => conf().sections.filter((s) => s.type === "course").flatMap((s) => { const d = json(s.fichier); const days = (l) => Object.fromEntries(l.map((r) => [r.date, 1])); return [["sorties", s.titre], ["renfo", "Renfo"]].filter(([k]) => d?.[k]).map(([k, n]) => ({ name: n, auto: true, days: days(d[k]) })); });
 const habitsToday = () => {
   const t = now(), l = [...habits(), ...auto().filter((h) => h.days[t])];
@@ -311,7 +314,7 @@ const FORM = {
   task: (v, d) => S.edit(d.p, { op: "add", heading: "## Todo", lines: [`- [ ] ${v}${d.g ? ` ${d.g}` : ""}`] }, `app: ajout de « ${v} »`),
   item: (v, d) => { const old = tasksOf(d.p).find((t) => flat(t.text) === flat(v)); if (old && !old.done) return toast("Déjà dans la liste"); if (old) return S.edit(d.p, { op: "toggle", raw: old.raw, n: old.n, today: now() }, `courses: ${v}`); S.edit(d.p, { op: "list", line: `- [ ] ${cap(v)}`, gap: true }, `courses: ${v}`); },
   wish: (v, d) => S.edit(d.p, { op: "add", heading: `## ${d.s}`, lines: [`- [ ] ${cap(v)}`] }, `achats: ${v}`),
-  habit: (v) => { v = cap(v.replace(/^#+\s*/, "")); if (habits().some((h) => flat(h.name) === flat(v))) return toast("Déjà suivi"); S.edit(HF(), { op: "add", heading: `## ${v}`, lines: [] }, `habitudes: suivi de ${v.toLowerCase()}`); },
+  habit: (v) => { v = cap(v.replace(/^#+\s*/, "")); if (every().some((h) => flat(h.name) === flat(v))) return toast("Déjà suivi"); S.edit(HF(), { op: "add", heading: `## ${v}`, lines: [] }, `habitudes: suivi de ${v.toLowerCase()}`); },
   piece: (v, d) => editPiece({ title: v, by: "", stage: 1, path: d.p }),
   scale: (v, d) => editScale({ name: v, chords: "", path: d.p }),
   answer: (v, d) => reply(R[d.i], v),
