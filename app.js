@@ -78,15 +78,30 @@ const groups = () => {
   return [...g.values()];
 };
 
-// course préparée (fiche projet) : compte à rebours, distance, astuces et entraînement, sous les sorties
-const race = (p) => {
-  const t = p && S.text(p); if (!t) return "";
-  const r = parseRace(t), n = r.date ? diffDays(r.date, now()) : -1;
-  return `<div class="race"><div><h3>${esc(name(p))}</h3>${n > 0 ? `<div class="cd">${n}<span>${n > 1 ? "jours" : "jour"}</span></div>` : n === 0 ? '<div class="cd">Jour J</div>' : ""}<p>${esc([r.km && `${r.km} km`, r.date && fmt(r.date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })].filter(Boolean).join(", "))}</p></div>${r.tips.length ? `<div><h3>Mes astuces</h3><ul>${r.tips.map((x) => `<li>${inline(x)}</li>`).join("")}</ul></div>` : ""}${r.training.map((b) => `<div class="train"><h3>${inline(b.title)}</h3>${b.note ? `<p>${inline(b.note)}</p>` : ""}${b.items.length ? `<ul>${b.items.map((x) => `<li><span>${inline(x.name)}${x.more ? `<small>${inline(x.more)}</small>` : ""}</span>${x.dose ? `<b>${inline(x.dose)}</b>` : ""}</li>`).join("")}</ul>` : ""}</div>`).join("")}</div>`;
-};
-
-// tâches de la fiche projet de la course
-const raceTodo = (s) => (s.objectif && S.text(s.objectif) ? `<div class="rtodo"><h3>À faire</h3>${tasksOf(s.objectif).filter(recent).map((t) => row(t)).join("")}${addForm("fcourse", "task", "Ajouter une tâche", `data-p="${esc(s.objectif)}" data-g="${esc(s.tag || "")}"`)}</div>` : "");
+// « La route » : un sommet par semaine de course, puis les semaines qui restent jusqu'au jour de la course
+let road = null; // données du dessin, refait à chaque changement de largeur
+const TOWER = '<path d="M48.5 0h3L54 60C57 100 66 140 92 196H70C66 172 58 162 50 162S34 172 30 196H8C34 140 43 100 46 60Z"/><path d="M36 92h28v6H36zM23 138h54v8H23z"/><path d="M50 106l8 30H42z" fill="#ffb08f"/>';
+const FLAG = '<path d="M46 20h8v176h-8z"/><path d="M54 24c20-12 34 12 56 0v52c-22 12-36-12-56 0z"/>';
+const ARRIVALS = { "tour-eiffel": TOWER };
+function drawRoad() {
+  const el = $("#pan"); if (!el || !road) return;
+  const w = el.clientWidth, h = el.clientHeight, small = w < 640; if (!w) return;
+  const ws = road.weeks.slice(small ? -5 : 0), n = ws.length, left = road.left, end = left >= 0 ? (small ? 104 : 200) : 0; // place gardée pour l'arrivée
+  const u = Math.max((w - end - 12) / (n + Math.min(Math.max(left, 0), 12)), Math.min(small ? 28 : 44, (w - end - 12) / n)), skip = Math.ceil(46 / u), f = left > 0 ? (w - end - 12 - u * n) / left : 0;
+  const g = h - 34, max = Math.max(1, ...ws.map((x) => x.km)), H = h * 0.52, X = (i) => 12 + (i < n ? u * (i + 0.5) : u * n + f * (i - n + 0.5)), Y = (km) => g - (km / max) * H;
+  let px = 0, py = Y(ws[0].km / 2), p = `M0 ${h}V${py}`;
+  ws.forEach((x, i) => { // vallée à mi-hauteur du plus petit des deux sommets voisins
+    const cx = X(i), y = Y(x.km), vx = cx + u / 2, vy = i === n - 1 ? g : Y(Math.min(x.km, ws[i + 1].km) / 2);
+    p += `C${px + u * 0.22} ${py} ${cx - u * 0.2} ${y} ${cx} ${y}S${vx - u * 0.22} ${vy} ${vx} ${vy}`; px = vx; py = vy;
+  });
+  const dots = Array.from({ length: Math.max(left, 0) }, (_, i) => `<circle cx="${X(n + i)}" cy="${g - 9}" r="3.5" opacity=".55"/>`).join("");
+  let lx = X(n - 1), months = "";
+  for (let i = 0; i < left; i++) { const m = addDays(ws[n - 1].m, 7 * (i + 1)), x = X(n + i); if (+m.slice(8) <= 7 && x - lx > 42) { months += `<text class="x" x="${x}" y="${h - 10}">${fmt(m, { month: "short" })}</text>`; lx = x; } }
+  const th = small ? 115 : 150, tx = w - (small ? 46 : 104), k = th / 196;
+  const goal = left >= 0 ? `<circle cx="${tx}" cy="${g - th * 0.42}" r="${th * 0.56}" fill="#ffb08f"/><g transform="translate(${tx - 50 * k} ${g - 194 * k}) scale(${k})">${ARRIVALS[road.goal] || FLAG}</g>` : "";
+  el.innerHTML = `${goal}<path d="${p}H${w + 2}V${h}Z"/>${dots}${months}${ws.map((x, i) => `<g data-info="${esc(x.info)}" role="button" tabindex="0" aria-label="${esc(x.info)}"><rect x="${X(i) - u / 2}" width="${u}" height="${h}" fill="transparent"/>${x.km ? `<text x="${X(i)}" y="${Y(x.km) - (i === n - 1 ? 16 : 9)}">${Math.round(x.km)}</text>` : ""}${i === n - 1 ? `<circle cx="${X(i)}" cy="${Y(x.km)}" r="7" fill="#fff"/>` : ""}${(n - 1 - i) % skip ? "" : `<text class="x" x="${X(i)}" y="${h - 10}">${fmt(x.m, { day: "numeric", month: "numeric" })}</text>`}</g>`).join("")}`;
+}
+const roadSize = new ResizeObserver(drawRoad);
 
 // ---------- sections
 const V = {
@@ -111,15 +126,29 @@ const V = {
   },
   course(s) {
     const d = json(s.fichier);
-    if (!d?.sorties?.length) return `<h2>${esc(s.titre)}</h2><p>Aucune sortie importée pour l’instant.</p>`;
-    const runs = [...d.sorties].sort((a, b) => a.date.localeCompare(b.date)), last = runs.at(-1), w0 = monday(now());
-    const weeks = Array.from({ length: 8 }, (_, i) => { const m = addDays(w0, 7 * (i - 7)); return { m, r: runs.filter((r) => monday(r.date) === m) }; });
-    const sum = (r) => r.reduce((a, x) => a + x.km, 0), max = Math.max(1, ...weeks.map((w) => sum(w.r))), cur = weeks.at(-1).r, ago = diffDays(now(), last.date);
-    const line = d.trace ? `<svg id="trace" viewBox="${esc(d.trace.boite)}" role="img" aria-label="Tracé de la dernière sortie"><path d="${esc(d.trace.chemin)}" stroke="#d93a10" stroke-width="34"/><path d="${esc(d.trace.chemin)}" stroke="#fff" stroke-width="13"/></svg>` : "";
-    const base = cur.length ? `Cette semaine : ${num(sum(cur))} km en ${cur.length} ${cur.length > 1 ? "sorties" : "sortie"}` : "Pas encore de sortie cette semaine";
-    return `<div class="cg"><div class="last">${line}<h2>${esc(s.titre)}</h2><div class="run"><div class="big">${num(last.km)}<span>km</span></div><p>${ago === 0 ? "Aujourd’hui" : ago === 1 ? "Hier" : cap(fmt(last.date, { weekday: "long", day: "numeric", month: "long" }))}, ${esc(last.allure)}<br>«&nbsp;${esc(last.nom)}&nbsp;»</p></div></div>
-    <div class="weeks"><p id="info" data-base="${esc(base)}" aria-live="polite">${esc(base)}</p><div id="bars">${weeks.map((w, i) => `<div class="${i === 7 ? "now" : ""}"><strong>${Math.round(sum(w.r)) || ""}</strong>${w.r.map((r) => { const l = `${fmt(r.date)}, ${num(r.km)} km à ${r.allure} : ${r.nom}`; return `<button style="height:${(r.km / max) * 118}px" data-info="${esc(l)}" aria-label="${esc(l)}"></button>`; }).join("")}<span>${fmt(w.m, { day: "numeric", month: "numeric" })}</span></div>`).join("")}</div>
-    ${d.records?.length ? `<div class="rec">${d.records.map((r) => `<div><b>${esc(r.temps)}</b><span>${esc(r.nom)}, ${fmt(r.date, { month: "long" })}</span></div>`).join("")}</div>` : ""}<p class="ex">Données Strava du ${fmt(d.maj, { day: "numeric", month: "long" })}</p></div>${raceTodo(s)}</div>${race(s.objectif)}`;
+    if (!d?.sorties?.length) return `<div class="empty"><h2>${esc(s.titre)}</h2><p>Aucune sortie importée pour l’instant.</p></div>`;
+    const runs = [...d.sorties].sort((a, b) => a.date.localeCompare(b.date)), last = runs.at(-1), t = now(), w0 = monday(t), ago = diffDays(t, last.date);
+    const count = (r) => `${r.length} ${r.length > 1 ? "sorties" : "sortie"}`;
+    const weeks = Array.from({ length: 8 }, (_, i) => {
+      const m = addDays(w0, 7 * (i - 7)), r = runs.filter((x) => monday(x.date) === m), km = r.reduce((a, x) => a + x.km, 0);
+      return { m, r, km, info: `Semaine du ${fmt(m, { day: "numeric", month: "long" })} : ${r.length ? `${num(km)} km en ${count(r)} (${r.map((x) => num(x.km)).join(" + ")})` : "pas de sortie"}` };
+    });
+    const cur = weeks.at(-1), text = s.objectif && S.text(s.objectif), r = text ? parseRace(text) : null, n = r?.date ? diffDays(r.date, t) : -1;
+    road = { weeks, goal: s.arrivee, left: n < 0 ? -1 : Math.max(0, diffDays(monday(r.date), w0) / 7 - 1) };
+    const base = cur.r.length ? `Cette semaine : ${cur.r.map((x) => `${fmt(x.date, { weekday: "long" })} ${num(x.km)} km`).join(", ")}` : "Pas encore de sortie cette semaine";
+    // onglets : astuces, un par bloc d'entraînement (« Renfo, 2 fois par semaine » → « Renfo »), records
+    const line = (a, b, more) => `<li><span>${a}${more ? `<small>${more}</small>` : ""}</span>${b ? `<b>${b}</b>` : ""}</li>`;
+    const pages = [
+      ...(r?.tips.length ? [["Astuces", `<ul>${r.tips.map((x) => line(inline(x))).join("")}</ul>`]] : []),
+      ...(r?.training || []).map((b) => { const [title, ...more] = b.title.split(", "), note = [cap(more.join(", ")), b.note].filter(Boolean).join(". "); return [title, `${note ? `<p>${inline(note)}</p>` : ""}<ul>${b.items.map((x) => line(inline(x.name), inline(x.dose), inline(x.more))).join("")}</ul>`]; }),
+      ...(d.records?.length ? [["Records", `<ul>${d.records.map((x) => line(`${esc(x.nom)}, ${fmt(x.date, { month: "long" })}`, esc(x.temps))).join("")}</ul>`]] : []),
+    ], key = `${s.titre}/prep`, k = at(key, pages.length);
+    return `<div class="sky"><div><h2>${esc(s.titre)}</h2><div class="big">${cur.km ? num(cur.km) : 0}<span>km</span></div><p>cette semaine${cur.r.length ? `, en ${count(cur.r)}` : ""}</p></div>${n >= 0 ? `<div><h2>${esc(name(s.objectif))}</h2><div class="big">${n ? `${n}<span>${n > 1 ? "jours" : "jour"}</span>` : "Jour J"}</div><p>${esc([r.km && `${r.km} km`, fmt(r.date, { weekday: "long", day: "numeric", month: "long" })].filter(Boolean).join(", "))}</p></div>` : ""}</div>
+    <svg id="pan" role="group" aria-label="Kilomètres par semaine"></svg>
+    <div class="ground"><p id="info" data-base="${esc(base)}" aria-live="polite">${esc(base)}</p>
+    <div><h3>Dernière sortie</h3><div class="run"><div><div class="big">${num(last.km)}<span>km</span></div><p>${ago === 0 ? "Aujourd’hui" : ago === 1 ? "Hier" : cap(fmt(last.date, { weekday: "long", day: "numeric", month: "long" }))}<br>${esc(last.allure)}<br>«&nbsp;${esc(last.nom)}&nbsp;»</p></div>${d.trace ? `<svg viewBox="${esc(d.trace.boite)}" role="img" aria-label="Tracé de la dernière sortie"><path d="${esc(d.trace.chemin)}"/></svg>` : ""}</div><small>Données Strava du ${fmt(d.maj, { day: "numeric", month: "long" })}</small></div>
+    ${text ? `<div><h3>À faire</h3>${tasksOf(s.objectif).filter(recent).map((x) => row(x)).join("")}${addForm("fcourse", "task", "Ajouter une tâche", `data-p="${esc(s.objectif)}" data-g="${esc(s.tag || "")}"`)}</div>` : ""}
+    ${pages.length ? `<div class="prep">${tabs(key, pages.map((x) => x[0]))}${pages[k][1]}</div>` : ""}</div>`;
   },
   piano(s) {
     const h = habits().find((x) => x.name === s.habitude), days = h?.days || {}, t = now(), list = Array.from({ length: 28 }, (_, i) => addDays(t, i - 27));
@@ -243,6 +272,7 @@ function render() {
   if (fid && document.getElementById(fid)) { const x = document.getElementById(fid); x.focus({ preventScroll: true }); if (sel != null && x.setSelectionRange) x.setSelectionRange(sel, sel); }
   else if (fk) [...root.querySelectorAll(`[data-a="${fk[0]}"]`)].find((x) => (x.getAttribute("aria-label") || x.textContent) === fk[1])?.focus({ preventScroll: true });
   if (px && $(".media")) $(".media").scrollLeft = px; if (sx) $(".links").scrollLeft = sx;
+  roadSize.disconnect(); if ($("#pan")) { drawRoad(); roadSize.observe($("#pan")); }
 }
 let raf; const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(render); };
 
@@ -339,8 +369,8 @@ document.addEventListener("submit", async (e) => {
   f.v.value = ""; FORM[k](v, f.dataset);
 });
 const info = (e) => { const p = $("#info"); if (!p) return; const b = e.target.closest?.("[data-info]"); p.textContent = b ? b.dataset.info : p.dataset.base; };
-for (const n of ["pointerover", "focusin", "click"]) root.addEventListener(n, (e) => { if (e.target.closest?.("#bars")) info(e); });
-root.addEventListener("pointerout", (e) => { if (e.target.closest?.("#bars") && e.pointerType === "mouse") info({ target: root }); });
+for (const n of ["pointerover", "focusin", "click"]) root.addEventListener(n, (e) => { if (e.target.closest?.("#pan")) info(e); });
+root.addEventListener("pointerout", (e) => { if (e.target.closest?.("#pan") && e.pointerType === "mouse") info({ target: root }); });
 root.addEventListener("error", (e) => { if (e.target.tagName === "IMG") e.target.remove(); }, true); // affiche absente : le titre reste visible
 
 S.addEventListener("change", later);
